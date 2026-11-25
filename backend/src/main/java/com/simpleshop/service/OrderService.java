@@ -15,6 +15,8 @@ public interface OrderService {
 
     void cancel(Long userId, String orderNo, String reason);
 
+    void applyCancel(Long userId, String orderNo, String reason);
+
     void updateAddress(Long userId, String orderNo, AddressChangeRequest request);
 
     void uploadProof(Long userId, String orderNo, String proofUrl);

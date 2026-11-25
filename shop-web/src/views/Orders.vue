@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { showConfirmDialog, showDialog, showToast } from 'vant'
-import { getOrders, cancelOrder, confirmOrder } from '@/api/order'
+import { getOrders, cancelOrder, applyCancel, confirmOrder } from '@/api/order'
 import OrderAddressPopup from '@/components/OrderAddressPopup.vue'
 import { copyText, formatPrice, formatTime, statusText } from '@/utils/format'
 
@@ -115,14 +115,32 @@ function editAddress(order) {
 }
 
 async function doCancel(order) {
-  const needConfirm = Number(order.status) === 2
+  if (Number(order.status) === 2) {
+    try {
+      await showConfirmDialog({
+        title: '申请取消',
+        message: '提交后需店主确认；店主同意后会取消订单并将已付金额线下退回。确定提交申请吗？',
+        confirmButtonText: '提交申请',
+        cancelButtonText: '再想想'
+      })
+    } catch (e) {
+      return
+    }
+    try {
+      await applyCancel(order.orderNo, { reason: '用户申请取消' })
+      showToast('已提交取消申请')
+      reload()
+    } catch (e) {
+      // 错误提示已由请求层处理
+    }
+    return
+  }
   try {
     await showConfirmDialog({
       title: '取消订单',
-      message: needConfirm
-        ? '待发货订单需与店主确认后才能取消，确定提交取消申请吗？'
-        : Number(order.status) === 1
-          ? '订单已提交付款凭证，取消需与店主确认，确定继续吗？'
+      message:
+        Number(order.status) === 1
+          ? '订单已提交付款凭证，取消后若已转账请联系店主退款，确定继续吗？'
           : '取消后库存将释放，确定取消这笔订单吗？',
       confirmButtonText: '确定取消',
       cancelButtonText: '再想想'
@@ -251,7 +269,7 @@ async function viewLogistics(order) {
                 查看物流
               </van-button>
               <van-button
-                v-if="[1, 2].includes(Number(order.status))"
+                v-if="Number(order.status) === 1"
                 size="small"
                 round
                 plain
@@ -259,6 +277,22 @@ async function viewLogistics(order) {
               >
                 取消订单
               </van-button>
+              <van-button
+                v-if="Number(order.status) === 2 && !order.cancelRequestedAt"
+                size="small"
+                round
+                plain
+                @click="doCancel(order)"
+              >
+                申请取消
+              </van-button>
+              <van-tag
+                v-if="Number(order.status) === 2 && order.cancelRequestedAt"
+                plain
+                type="warning"
+              >
+                已申请取消
+              </van-tag>
               <van-button
                 v-if="Number(order.status) === 3"
                 size="small"

@@ -2,7 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showDialog, showToast } from 'vant'
-import { getOrder, cancelOrder, confirmOrder, uploadProof } from '@/api/order'
+import { getOrder, cancelOrder, applyCancel, confirmOrder, uploadProof } from '@/api/order'
 import { uploadImage } from '@/api/upload'
 import OrderAddressPopup from '@/components/OrderAddressPopup.vue'
 import { copyText, formatPrice, formatTime, statusText } from '@/utils/format'
@@ -77,15 +77,33 @@ async function copy(value) {
 }
 
 async function doCancel() {
+  if (status.value === 2) {
+    try {
+      await showConfirmDialog({
+        title: '申请取消',
+        message: '提交后需店主确认；店主同意后会取消订单并将已付金额线下退回。确定提交申请吗？',
+        confirmButtonText: '提交申请',
+        cancelButtonText: '再想想'
+      })
+    } catch (e) {
+      return
+    }
+    try {
+      await applyCancel(orderNo, { reason: '用户申请取消' })
+      showToast('已提交取消申请')
+      load()
+    } catch (e) {
+      // 错误提示已由请求层处理
+    }
+    return
+  }
   try {
     await showConfirmDialog({
       title: '取消订单',
       message:
-        status.value === 2
-          ? '待发货订单取消需与店主确认，确认提交取消申请吗？'
-          : status.value === 1
-            ? '订单已提交付款凭证，取消需与店主确认，确定继续吗？'
-            : '取消后库存将释放，确定取消这笔订单吗？',
+        status.value === 1
+          ? '订单已提交付款凭证，取消后若已转账请联系店主退款，确定继续吗？'
+          : '取消后库存将释放，确定取消这笔订单吗？',
       confirmButtonText: '确定取消',
       cancelButtonText: '再想想'
     })
@@ -291,7 +309,8 @@ onMounted(load)
         </template>
 
         <template v-else-if="status === 2">
-          <van-button round plain @click="doCancel">申请取消</van-button>
+          <van-button v-if="!order.cancelRequestedAt" round plain @click="doCancel">申请取消</van-button>
+          <van-tag v-else plain type="warning">已申请取消，等待店主处理</van-tag>
           <van-button round type="primary" @click="showAddress = true">修改地址</van-button>
         </template>
 

@@ -20,6 +20,11 @@ export function cancelOrder(orderNo, data) {
   return request.post(`/orders/${orderNo}/cancel`, data || {})
 }
 
+// 待发货订单申请取消（需店主在后台确认）
+export function applyCancel(orderNo, data) {
+  return request.post(`/orders/${orderNo}/cancel-request`, data || {})
+}
+
 // 上传付款凭证
 export function uploadProof(orderNo, data) {
   return request.post(`/orders/${orderNo}/proof`, data)

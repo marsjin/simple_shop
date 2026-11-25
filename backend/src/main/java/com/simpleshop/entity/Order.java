@@ -66,6 +66,8 @@ public class Order {
     private LocalDateTime cancelledAt;
 
     private String cancelReason;
+    private LocalDateTime cancelRequestedAt;
+    private String cancelRequestReason;
 
     private LocalDateTime createdAt;
 

@@ -143,6 +143,8 @@ CREATE TABLE `orders` (
   `completed_at`     DATETIME     NULL,
   `cancelled_at`     DATETIME     NULL,
   `cancel_reason`    VARCHAR(100) NOT NULL DEFAULT '',
+  `cancel_requested_at` DATETIME NULL COMMENT '用户提交取消申请时间',
+  `cancel_request_reason` VARCHAR(100) NOT NULL DEFAULT '' COMMENT '用户取消申请原因',
   `created_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted`          TINYINT      NOT NULL DEFAULT 0,

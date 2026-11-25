@@ -54,6 +54,13 @@ public class OrderController {
         return Result.ok();
     }
 
+    @PostMapping("/{orderNo}/cancel-request")
+    public Result<Void> applyCancel(@PathVariable String orderNo,
+                                    @RequestBody(required = false) OrderService.CancelRequest request) {
+        orderService.applyCancel(UserContext.userId(), orderNo, request == null ? null : request.getReason());
+        return Result.ok();
+    }
+
     @PutMapping("/{orderNo}/address")
     public Result<Void> updateAddress(@PathVariable String orderNo,
                                       @RequestBody OrderService.AddressChangeRequest request) {

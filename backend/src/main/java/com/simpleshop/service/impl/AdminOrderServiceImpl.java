@@ -165,6 +165,8 @@ public class AdminOrderServiceImpl implements AdminOrderService {
                 .eq(Order::getId, order.getId())
                 .eq(Order::getStatus, 2)
                 .set(Order::getStatus, 3)
+                .set(Order::getCancelRequestedAt, null)
+                .set(Order::getCancelRequestReason, "")
                 .set(Order::getTrackingCompany, request.getTrackingCompany().trim())
                 .set(Order::getTrackingNo, request.getTrackingNo().trim())
                 .set(Order::getShippedAt, now)

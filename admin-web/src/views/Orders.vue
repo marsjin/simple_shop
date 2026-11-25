@@ -83,11 +83,19 @@
         <el-table-column label="金额" width="110">
           <template #default="{ row }">{{ formatMoney(row.payAmount) }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="120">
+        <el-table-column label="状态" width="150">
           <template #default="{ row }">
             <span class="order-status" :class="statusClass(row.status)">
               {{ statusLabel(row.status) }}
             </span>
+            <el-tag
+              v-if="row.cancelRequestedAt"
+              size="small"
+              type="warning"
+              style="margin-left: 6px"
+            >
+              申请取消
+            </el-tag>
           </template>
         </el-table-column>
         <el-table-column label="收货人" width="150">

@@ -176,6 +176,11 @@ public class OrderServiceImpl implements OrderService {
             item.put("payAmount", order.getPayAmount());
             item.put("createdAt", order.getCreatedAt());
             item.put("payExpireAt", order.getPayExpireAt());
+            item.put("trackingCompany", order.getTrackingCompany());
+            item.put("trackingNo", order.getTrackingNo());
+            item.put("shippedAt", order.getShippedAt());
+            item.put("cancelRequestedAt", order.getCancelRequestedAt());
+            item.put("cancelRequestReason", order.getCancelRequestReason());
             item.put("items", toItemMaps(itemMap.get(order.getId())));
             return item;
         }).toList();
@@ -211,6 +216,30 @@ public class OrderServiceImpl implements OrderService {
             throw new BizException("订单状态已变化，请刷新后重试");
         }
         restoreStock(order.getId());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void applyCancel(Long userId, String orderNo, String reason) {
+        Order order = getOwned(userId, orderNo);
+        if (order.getStatus() == null || order.getStatus() != 2) {
+            throw new BizException("仅待发货订单可申请取消，当前状态请直接取消或联系店主");
+        }
+        String text = StringUtils.hasText(reason) ? reason.trim() : "用户申请取消";
+        if (text.length() > 100) {
+            text = text.substring(0, 100);
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int affected = orderMapper.update(null, new LambdaUpdateWrapper<Order>()
+                .eq(Order::getId, order.getId())
+                .eq(Order::getStatus, 2)
+                .isNull(Order::getCancelRequestedAt)
+                .set(Order::getCancelRequestedAt, now)
+                .set(Order::getCancelRequestReason, text)
+                .set(Order::getUpdatedAt, now));
+        if (affected == 0) {
+            throw new BizException("已提交过取消申请，请等待店主处理");
+        }
     }
 
     @Override
