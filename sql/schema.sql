@@ -21,6 +21,7 @@ CREATE TABLE `admins` (
   `username`    VARCHAR(32)  NOT NULL COMMENT '登录名',
   `password`    VARCHAR(100) NOT NULL COMMENT 'BCrypt 密文',
   `name`        VARCHAR(32)  NOT NULL DEFAULT '' COMMENT '显示名',
+  `status`      TINYINT      NOT NULL DEFAULT 1 COMMENT '1正常 0禁用',
   `last_login_at` DATETIME   NULL COMMENT '最近登录时间',
   `created_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -67,25 +68,29 @@ CREATE TABLE `user_addresses` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='收货地址';
 
 -- ------------------------------------------------------------
--- 分类（一级分类，不做多级树）
+-- 分类（三级树，show_in_nav 控制前台导航展示）
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `categories`;
 CREATE TABLE `categories` (
   `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `parent_id`  BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '父级ID，0为根',
+  `level`      TINYINT     NOT NULL DEFAULT 1 COMMENT '层级 1-3',
+  `path`       VARCHAR(255) NOT NULL DEFAULT '/' COMMENT '路径，如 /1/4/9/',
   `name`       VARCHAR(32) NOT NULL,
   `sort`       INT         NOT NULL DEFAULT 0 COMMENT '越小越靠前',
+  `show_in_nav` TINYINT    NOT NULL DEFAULT 0 COMMENT '1前台导航展示 0仅后台',
   `status`     TINYINT     NOT NULL DEFAULT 1 COMMENT '1显示 0隐藏',
   `created_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `updated_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted`    TINYINT     NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  KEY `idx_category_sort` (`status`, `sort`)
+  KEY `idx_category_sort` (`status`, `sort`),
+  KEY `idx_category_parent` (`parent_id`, `sort`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品分类';
 
 -- ------------------------------------------------------------
 -- 商品
--- 规格：本期各规格共用同一价格与总库存（PRD 7 待确认项默认值）
--- 库存：下单即扣减、取消/超时返还（共性规则 R01）
+-- 价格：列表展示价，取最低 SKU 价；库存由 product_sku + inventories 维护
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `products`;
 CREATE TABLE `products` (
@@ -94,8 +99,8 @@ CREATE TABLE `products` (
   `name`          VARCHAR(60)  NOT NULL,
   `cover_image`   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '列表封面，取 images 首图',
   `images`        TEXT         NULL COMMENT 'JSON 数组，最多 9 张',
-  `price`         DECIMAL(10,2) NOT NULL COMMENT '售价（元），计算用分',
-  `stock`         INT          NOT NULL DEFAULT 0 COMMENT '当前可售库存',
+  `price`         DECIMAL(10,2) NOT NULL COMMENT '展示价（元），取最低 SKU 价',
+  `total_stock`   INT          NOT NULL DEFAULT 0 COMMENT 'SKU 库存汇总，仅供列表展示',
   `sales`         INT          NOT NULL DEFAULT 0 COMMENT '累计销量（已确认收款）',
   `description`   MEDIUMTEXT   NULL COMMENT '商品描述',
   `spec_type`     TINYINT      NOT NULL DEFAULT 0 COMMENT '0无规格 1单维 2二维',
@@ -163,6 +168,7 @@ CREATE TABLE `order_items` (
   `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
   `order_id`      BIGINT UNSIGNED NOT NULL,
   `product_id`    BIGINT UNSIGNED NOT NULL,
+  `sku_id`        BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT 'SKU ID',
   `product_name`  VARCHAR(60)  NOT NULL COMMENT '下单时名称快照',
   `product_image` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '下单时主图快照',
   `spec_text`     VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '规格快照，如 红色/L',
@@ -206,15 +212,166 @@ INSERT INTO `shop_settings`
 VALUES
   (1, '极简商城', 0, 0.00, 0.00, '请转账时在备注中填写订单号后 6 位', '微信：simple_shop_kf', 30, 10);
 
-INSERT INTO `categories` (`id`, `name`, `sort`, `status`) VALUES
-  (2, '示例分类', 1, 1);
+INSERT INTO `categories` (`id`, `parent_id`, `level`, `path`, `name`, `sort`, `show_in_nav`, `status`) VALUES
+  (2, 0, 1, '/2/', '示例分类', 1, 1, 1);
 
 INSERT INTO `products`
-  (`category_id`, `name`, `cover_image`, `images`, `price`, `stock`, `sales`,
+  (`category_id`, `name`, `cover_image`, `images`, `price`, `total_stock`, `sales`,
    `description`, `spec_type`, `spec_options`, `status`, `sold_out_hidden`, `sort`)
 VALUES
   (2, '示例商品 · 标准款', '', '[]', 99.00, 100, 0,
    '这是初始化示例商品，请在后台修改图片、价格与库存后再上架销售。', 0, '[]', 1, 1, 0);
+
+INSERT INTO `product_sku` (`product_id`, `spec_text`, `price`, `status`, `sort`)
+SELECT `id`, '', `price`, 1, 0 FROM `products`;
+
+INSERT INTO `inventories` (`product_id`, `sku_id`, `stock`)
+SELECT p.`id`, s.`id`, p.`total_stock`
+FROM `products` p JOIN `product_sku` s ON s.`product_id` = p.`id`;
+
+INSERT INTO `inventory_logs`
+  (`product_id`, `sku_id`, `type`, `change_qty`, `before_stock`, `after_stock`, `biz_type`, `biz_no`, `operator`, `remark`)
+SELECT `product_id`, `sku_id`, 1, `stock`, 0, `stock`, 'INIT', CONCAT('INIT-', `sku_id`), 'SYSTEM', '初始化库存'
+FROM `inventories`;
+
+INSERT INTO `roles` (`id`, `name`, `code`, `status`, `remark`) VALUES
+  (1, '超级管理员', 'SUPER_ADMIN', 1, '内置角色，拥有全部权限，不可删除');
+
+INSERT INTO `menus` (`id`, `parent_id`, `name`, `type`, `path`, `component`, `permission`, `sort`, `status`) VALUES
+  (1, 0, '商品管理', 'MENU', '/products', 'Products', 'product', 1, 1),
+  (2, 0, '分类管理', 'MENU', '/categories', 'Categories', 'category', 2, 1),
+  (3, 0, '订单管理', 'MENU', '/orders', 'Orders', 'order', 3, 1),
+  (4, 0, '用户管理', 'MENU', '/users', 'Users', 'user', 4, 1),
+  (5, 0, '库存管理', 'MENU', '/inventories', 'Inventories', 'inventory', 5, 1),
+  (6, 0, '店铺设置', 'MENU', '/settings', 'Settings', 'setting', 6, 1),
+  (7, 0, '访问日志', 'MENU', '/access-logs', 'AccessLogs', 'log', 7, 1),
+  (8, 0, '账号管理', 'MENU', '/admins', 'Admins', 'admin', 8, 1),
+  (9, 0, '角色权限', 'MENU', '/roles', 'Roles', 'role', 9, 1);
+
+INSERT INTO `role_menus` (`role_id`, `menu_id`)
+SELECT 1, `id` FROM `menus`;
+
+-- ------------------------------------------------------------
+-- SKU / 库存 / 流水 / 购物车
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `product_sku`;
+CREATE TABLE `product_sku` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `product_id` BIGINT UNSIGNED NOT NULL,
+  `spec_text`  VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '规格文本，单规格为空串',
+  `price`      DECIMAL(10,2) NOT NULL COMMENT 'SKU 售价',
+  `code`       VARCHAR(64)  NOT NULL DEFAULT '' COMMENT 'SKU 编码，可空',
+  `status`     TINYINT      NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+  `sort`       INT          NOT NULL DEFAULT 0,
+  `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_sku_product_spec` (`product_id`, `spec_text`),
+  KEY `idx_sku_product` (`product_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品SKU';
+
+DROP TABLE IF EXISTS `inventories`;
+CREATE TABLE `inventories` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `product_id`   BIGINT UNSIGNED NOT NULL,
+  `sku_id`       BIGINT UNSIGNED NOT NULL,
+  `stock`        INT NOT NULL DEFAULT 0 COMMENT '可售库存',
+  `locked_stock` INT NOT NULL DEFAULT 0 COMMENT '锁定库存（预留）',
+  `version`      INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
+  `created_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_inventory_sku` (`sku_id`),
+  KEY `idx_inventory_product` (`product_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='SKU库存';
+
+DROP TABLE IF EXISTS `inventory_logs`;
+CREATE TABLE `inventory_logs` (
+  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `product_id`   BIGINT UNSIGNED NOT NULL,
+  `sku_id`       BIGINT UNSIGNED NOT NULL,
+  `type`         TINYINT NOT NULL COMMENT '1期初 2入库 3下单扣减 4取消返还 5盘点调整 6后台修正',
+  `change_qty`   INT NOT NULL COMMENT '变动数量，扣减为负',
+  `before_stock` INT NOT NULL,
+  `after_stock`  INT NOT NULL,
+  `biz_type`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '业务类型 ORDER/MANUAL/INIT',
+  `biz_no`       VARCHAR(64) NOT NULL DEFAULT '' COMMENT '业务单号',
+  `operator`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '操作人',
+  `remark`       VARCHAR(200) NOT NULL DEFAULT '',
+  `created_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_inventory_log_biz` (`biz_type`, `biz_no`, `sku_id`, `type`),
+  KEY `idx_inventory_log_sku` (`sku_id`, `created_at`),
+  KEY `idx_inventory_log_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='库存流水';
+
+DROP TABLE IF EXISTS `cart_items`;
+CREATE TABLE `cart_items` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id`    BIGINT UNSIGNED NOT NULL,
+  `product_id` BIGINT UNSIGNED NOT NULL,
+  `sku_id`     BIGINT UNSIGNED NOT NULL,
+  `quantity`   INT NOT NULL DEFAULT 1,
+  `checked`    TINYINT NOT NULL DEFAULT 1 COMMENT '1选中 0未选中',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_cart_user_sku` (`user_id`, `sku_id`),
+  KEY `idx_cart_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购物车';
+
+-- ------------------------------------------------------------
+-- 后台角色与菜单权限
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `roles`;
+CREATE TABLE `roles` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name`       VARCHAR(32) NOT NULL,
+  `code`       VARCHAR(32) NOT NULL COMMENT '角色编码，SUPER_ADMIN 为内置超管',
+  `status`     TINYINT NOT NULL DEFAULT 1,
+  `remark`     VARCHAR(200) NOT NULL DEFAULT '',
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`    TINYINT NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_role_code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台角色';
+
+DROP TABLE IF EXISTS `menus`;
+CREATE TABLE `menus` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `parent_id`  BIGINT UNSIGNED NOT NULL DEFAULT 0,
+  `name`       VARCHAR(32) NOT NULL,
+  `type`       VARCHAR(16) NOT NULL DEFAULT 'MENU' COMMENT 'DIR/MENU/BUTTON',
+  `path`       VARCHAR(100) NOT NULL DEFAULT '',
+  `component`  VARCHAR(100) NOT NULL DEFAULT '',
+  `permission` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '接口权限码',
+  `icon`       VARCHAR(32) NOT NULL DEFAULT '',
+  `sort`       INT NOT NULL DEFAULT 0,
+  `status`     TINYINT NOT NULL DEFAULT 1,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_menu_parent` (`parent_id`, `sort`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台菜单与权限点';
+
+DROP TABLE IF EXISTS `admin_roles`;
+CREATE TABLE `admin_roles` (
+  `id`       BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `admin_id` BIGINT UNSIGNED NOT NULL,
+  `role_id`  BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_admin_role` (`admin_id`, `role_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='管理员角色';
+
+DROP TABLE IF EXISTS `role_menus`;
+CREATE TABLE `role_menus` (
+  `id`      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `role_id` BIGINT UNSIGNED NOT NULL,
+  `menu_id` BIGINT UNSIGNED NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_role_menu` (`role_id`, `menu_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色菜单权限';
 
 -- ------------------------------------------------------------
 -- 页面访问日志

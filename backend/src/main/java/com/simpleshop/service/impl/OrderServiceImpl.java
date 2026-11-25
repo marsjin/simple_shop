@@ -7,16 +7,23 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simpleshop.common.BizException;
 import com.simpleshop.common.PageResult;
+import com.simpleshop.entity.CartItem;
+import com.simpleshop.entity.Inventory;
 import com.simpleshop.entity.Order;
 import com.simpleshop.entity.OrderItem;
 import com.simpleshop.entity.Product;
+import com.simpleshop.entity.ProductSku;
 import com.simpleshop.entity.ShopSetting;
 import com.simpleshop.entity.UserAddress;
+import com.simpleshop.mapper.CartItemMapper;
+import com.simpleshop.mapper.InventoryMapper;
 import com.simpleshop.mapper.OrderItemMapper;
 import com.simpleshop.mapper.OrderMapper;
 import com.simpleshop.mapper.ProductMapper;
+import com.simpleshop.mapper.ProductSkuMapper;
 import com.simpleshop.mapper.ShopSettingMapper;
 import com.simpleshop.mapper.UserAddressMapper;
+import com.simpleshop.service.InventoryService;
 import com.simpleshop.service.OrderService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +37,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -51,6 +60,14 @@ public class OrderServiceImpl implements OrderService {
 
     private final ProductMapper productMapper;
 
+    private final ProductSkuMapper productSkuMapper;
+
+    private final InventoryMapper inventoryMapper;
+
+    private final CartItemMapper cartItemMapper;
+
+    private final InventoryService inventoryService;
+
     private final UserAddressMapper addressMapper;
 
     private final ShopSettingMapper settingMapper;
@@ -60,12 +77,18 @@ public class OrderServiceImpl implements OrderService {
     private final TransactionTemplate transactionTemplate;
 
     public OrderServiceImpl(OrderMapper orderMapper, OrderItemMapper orderItemMapper,
-                            ProductMapper productMapper, UserAddressMapper addressMapper,
+                            ProductMapper productMapper, ProductSkuMapper productSkuMapper,
+                            InventoryMapper inventoryMapper, CartItemMapper cartItemMapper,
+                            InventoryService inventoryService, UserAddressMapper addressMapper,
                             ShopSettingMapper settingMapper, ObjectMapper objectMapper,
                             TransactionTemplate transactionTemplate) {
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.productMapper = productMapper;
+        this.productSkuMapper = productSkuMapper;
+        this.inventoryMapper = inventoryMapper;
+        this.cartItemMapper = cartItemMapper;
+        this.inventoryService = inventoryService;
         this.addressMapper = addressMapper;
         this.settingMapper = settingMapper;
         this.objectMapper = objectMapper;
@@ -75,25 +98,15 @@ public class OrderServiceImpl implements OrderService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public String create(Long userId, CreateRequest request) {
-        if (request == null || request.getProductId() == null) {
-            throw new BizException("请选择商品");
-        }
-        int quantity = request.getQuantity() == null ? 1 : request.getQuantity();
-        if (quantity < 1) {
-            throw new BizException("购买数量不正确");
+        if (request == null) {
+            throw new BizException("请填写订单信息");
         }
         if (request.getAddressId() == null) {
             throw new BizException("请选择收货地址");
         }
-
-        int affected = productMapper.deductStock(request.getProductId(), quantity);
-        if (affected == 0) {
-            throw new BizException("库存不足");
-        }
-
-        Product product = productMapper.selectById(request.getProductId());
-        if (product == null) {
-            throw new BizException("商品不存在");
+        List<ResolvedItem> items = resolveItems(userId, request);
+        if (items.isEmpty()) {
+            throw new BizException("请选择商品");
         }
 
         UserAddress address = addressMapper.selectById(request.getAddressId());
@@ -105,8 +118,10 @@ public class OrderServiceImpl implements OrderService {
         int payTimeoutMinutes = setting != null && setting.getPayTimeoutMinutes() != null
                 ? setting.getPayTimeoutMinutes() : 30;
 
-        BigDecimal price = product.getPrice();
-        BigDecimal goodsAmount = price.multiply(BigDecimal.valueOf(quantity)).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal goodsAmount = items.stream()
+                .map(item -> item.sku.getPrice().multiply(BigDecimal.valueOf(item.quantity)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
         BigDecimal freightAmount = calcFreight(setting, goodsAmount);
         BigDecimal payAmount = goodsAmount.add(freightAmount).setScale(2, RoundingMode.HALF_UP);
 
@@ -137,19 +152,139 @@ public class OrderServiceImpl implements OrderService {
         order.setUpdatedAt(now);
         orderMapper.insert(order);
 
-        OrderItem item = new OrderItem();
-        item.setOrderId(order.getId());
-        item.setProductId(product.getId());
-        item.setProductName(product.getName());
-        item.setProductImage(product.getCoverImage() == null ? "" : product.getCoverImage());
-        item.setSpecText(request.getSpecText() == null ? "" : request.getSpecText().trim());
-        item.setPrice(price);
-        item.setQuantity(quantity);
-        item.setSubtotal(goodsAmount);
-        item.setCreatedAt(now);
-        orderItemMapper.insert(item);
+        for (ResolvedItem item : items) {
+            inventoryService.deduct(item.sku.getId(), item.quantity, order.getOrderNo());
+            OrderItem orderItem = new OrderItem();
+            orderItem.setOrderId(order.getId());
+            orderItem.setProductId(item.product.getId());
+            orderItem.setSkuId(item.sku.getId());
+            orderItem.setProductName(item.product.getName());
+            orderItem.setProductImage(item.product.getCoverImage() == null ? "" : item.product.getCoverImage());
+            orderItem.setSpecText(item.sku.getSpecText() == null ? "" : item.sku.getSpecText());
+            orderItem.setPrice(item.sku.getPrice());
+            orderItem.setQuantity(item.quantity);
+            orderItem.setSubtotal(item.sku.getPrice().multiply(BigDecimal.valueOf(item.quantity))
+                    .setScale(2, RoundingMode.HALF_UP));
+            orderItem.setCreatedAt(now);
+            orderItemMapper.insert(orderItem);
+        }
+
+        if (request.getCartItemIds() != null && !request.getCartItemIds().isEmpty()) {
+            cartItemMapper.delete(new LambdaQueryWrapper<CartItem>()
+                    .eq(CartItem::getUserId, userId)
+                    .in(CartItem::getId, request.getCartItemIds()));
+        }
 
         return order.getOrderNo();
+    }
+
+    @Override
+    public Map<String, Object> preview(Long userId, CreateRequest request) {
+        List<ResolvedItem> items = resolveItems(userId, request);
+        if (items.isEmpty()) {
+            throw new BizException("请选择商品");
+        }
+        ShopSetting setting = settingMapper.selectById(SETTING_ID);
+        BigDecimal goodsAmount = items.stream()
+                .map(item -> item.sku.getPrice().multiply(BigDecimal.valueOf(item.quantity)))
+                .reduce(BigDecimal.ZERO, BigDecimal::add)
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal freightAmount = calcFreight(setting, goodsAmount);
+        BigDecimal payAmount = goodsAmount.add(freightAmount).setScale(2, RoundingMode.HALF_UP);
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        boolean available = true;
+        for (ResolvedItem item : items) {
+            boolean ok = item.stock >= item.quantity;
+            available = available && ok;
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("skuId", item.sku.getId());
+            row.put("productId", item.product.getId());
+            row.put("productName", item.product.getName());
+            row.put("coverImage", item.product.getCoverImage());
+            row.put("specText", item.sku.getSpecText());
+            row.put("price", item.sku.getPrice());
+            row.put("quantity", item.quantity);
+            row.put("stock", item.stock);
+            row.put("subtotal", item.sku.getPrice().multiply(BigDecimal.valueOf(item.quantity))
+                    .setScale(2, RoundingMode.HALF_UP));
+            row.put("available", ok);
+            rows.add(row);
+        }
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("items", rows);
+        data.put("goodsAmount", goodsAmount);
+        data.put("freightAmount", freightAmount);
+        data.put("payAmount", payAmount);
+        data.put("available", available);
+        return data;
+    }
+
+    private List<ResolvedItem> resolveItems(Long userId, CreateRequest request) {
+        if (request == null) {
+            throw new BizException("请选择商品");
+        }
+        Map<Long, Integer> quantities = new LinkedHashMap<>();
+        if (request.getCartItemIds() != null && !request.getCartItemIds().isEmpty()) {
+            List<CartItem> cartItems = cartItemMapper.selectList(new LambdaQueryWrapper<CartItem>()
+                    .eq(CartItem::getUserId, userId)
+                    .in(CartItem::getId, request.getCartItemIds()));
+            long distinctIds = request.getCartItemIds().stream().filter(id -> id != null).distinct().count();
+            if (cartItems.size() != distinctIds) {
+                throw new BizException("购物车商品已变化，请刷新后重试");
+            }
+            for (CartItem cartItem : cartItems) {
+                quantities.merge(cartItem.getSkuId(),
+                        cartItem.getQuantity() == null ? 1 : cartItem.getQuantity(), Integer::sum);
+            }
+        }
+        if (request.getItems() != null) {
+            for (OrderService.Item item : request.getItems()) {
+                if (item == null || item.getSkuId() == null) {
+                    continue;
+                }
+                quantities.merge(item.getSkuId(),
+                        item.getQuantity() == null ? 1 : item.getQuantity(), Integer::sum);
+            }
+        }
+        if (quantities.isEmpty() && request.getProductId() != null) {
+            Long skuId = request.getSkuId();
+            if (skuId == null) {
+                ProductSku first = productSkuMapper.selectOne(new LambdaQueryWrapper<ProductSku>()
+                        .eq(ProductSku::getProductId, request.getProductId())
+                        .eq(ProductSku::getStatus, 1)
+                        .orderByAsc(ProductSku::getSort)
+                        .orderByAsc(ProductSku::getId)
+                        .last("LIMIT 1"));
+                skuId = first == null ? null : first.getId();
+            }
+            if (skuId == null) {
+                throw new BizException("商品规格不存在");
+            }
+            quantities.put(skuId, request.getQuantity() == null ? 1 : request.getQuantity());
+        }
+
+        List<ResolvedItem> result = new ArrayList<>();
+        for (Map.Entry<Long, Integer> entry : quantities.entrySet()) {
+            int quantity = entry.getValue() == null ? 0 : entry.getValue();
+            if (quantity < 1 || quantity > 99) {
+                throw new BizException("购买数量需在 1-99 之间");
+            }
+            ProductSku sku = productSkuMapper.selectById(entry.getKey());
+            if (sku == null || sku.getStatus() == null || sku.getStatus() != 1) {
+                throw new BizException("商品规格已失效，请重新选择");
+            }
+            Product product = productMapper.selectById(sku.getProductId());
+            if (product == null || product.getStatus() == null || product.getStatus() != 1) {
+                throw new BizException("商品已下架");
+            }
+            Inventory inventory = inventoryMapper.selectBySkuId(sku.getId());
+            int stock = inventory == null || inventory.getStock() == null ? 0 : inventory.getStock();
+            result.add(new ResolvedItem(sku, product, quantity, stock));
+        }
+        result.sort(Comparator.comparing(item -> item.sku.getId()));
+        return result;
     }
 
     @Override
@@ -410,9 +545,19 @@ public class OrderServiceImpl implements OrderService {
     }
 
     private void restoreStock(Long orderId) {
-        List<OrderItem> items = itemsOfOrder(orderId);
-        for (OrderItem item : items) {
-            productMapper.restoreStock(item.getProductId(), item.getQuantity());
+        Order order = orderMapper.selectById(orderId);
+        String orderNo = order == null ? String.valueOf(orderId) : order.getOrderNo();
+        for (OrderItem item : itemsOfOrder(orderId)) {
+            Long skuId = item.getSkuId();
+            if (skuId == null || skuId <= 0) {
+                ProductSku sku = productSkuMapper.selectOne(new LambdaQueryWrapper<ProductSku>()
+                        .eq(ProductSku::getProductId, item.getProductId())
+                        .orderByAsc(ProductSku::getSort)
+                        .orderByAsc(ProductSku::getId)
+                        .last("LIMIT 1"));
+                skuId = sku == null ? null : sku.getId();
+            }
+            inventoryService.restore(skuId, item.getQuantity(), orderNo, "取消订单返还");
         }
     }
 
@@ -448,6 +593,7 @@ public class OrderServiceImpl implements OrderService {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("id", item.getId());
             map.put("productId", item.getProductId());
+            map.put("skuId", item.getSkuId());
             map.put("productName", item.getProductName());
             map.put("productImage", item.getProductImage());
             map.put("specText", item.getSpecText());
@@ -482,5 +628,23 @@ public class OrderServiceImpl implements OrderService {
         String prefix = LocalDateTime.now().format(ORDER_NO_FORMAT);
         int random = ThreadLocalRandom.current().nextInt(1_000_000);
         return prefix + String.format("%06d", random);
+    }
+
+    private static class ResolvedItem {
+
+        private final ProductSku sku;
+
+        private final Product product;
+
+        private final int quantity;
+
+        private final int stock;
+
+        private ResolvedItem(ProductSku sku, Product product, int quantity, int stock) {
+            this.sku = sku;
+            this.product = product;
+            this.quantity = quantity;
+            this.stock = stock;
+        }
     }
 }

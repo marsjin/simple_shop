@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/admin/categories")
@@ -25,8 +26,8 @@ public class AdminCategoryController {
     }
 
     @GetMapping
-    public Result<List<Category>> list() {
-        return Result.ok(adminCategoryService.list());
+    public Result<List<Map<String, Object>>> list() {
+        return Result.ok(adminCategoryService.tree());
     }
 
     @PostMapping

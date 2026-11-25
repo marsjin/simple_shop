@@ -8,6 +8,7 @@ import com.simpleshop.entity.User;
 import com.simpleshop.mapper.AdminMapper;
 import com.simpleshop.mapper.UserMapper;
 import com.simpleshop.service.AuthService;
+import com.simpleshop.service.PermissionService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -29,12 +30,16 @@ public class AuthServiceImpl implements AuthService {
 
     private final PasswordEncoder passwordEncoder;
 
+    private final PermissionService permissionService;
+
     public AuthServiceImpl(UserMapper userMapper, AdminMapper adminMapper,
-                           JwtUtil jwtUtil, PasswordEncoder passwordEncoder) {
+                           JwtUtil jwtUtil, PasswordEncoder passwordEncoder,
+                           PermissionService permissionService) {
         this.userMapper = userMapper;
         this.adminMapper = adminMapper;
         this.jwtUtil = jwtUtil;
         this.passwordEncoder = passwordEncoder;
+        this.permissionService = permissionService;
     }
 
     @Override
@@ -86,6 +91,9 @@ public class AuthServiceImpl implements AuthService {
         if (admin == null || !passwordEncoder.matches(password, admin.getPassword())) {
             throw new BizException("用户名或密码错误");
         }
+        if (admin.getStatus() != null && admin.getStatus() == 0) {
+            throw new BizException(403, "该账号已被禁用");
+        }
         LocalDateTime now = LocalDateTime.now();
         admin.setLastLoginAt(now);
         adminMapper.updateById(admin);
@@ -94,10 +102,14 @@ public class AuthServiceImpl implements AuthService {
         adminInfo.put("id", admin.getId());
         adminInfo.put("username", admin.getUsername());
         adminInfo.put("name", admin.getName());
+        adminInfo.put("status", admin.getStatus());
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.createAdminToken(admin.getId()));
         data.put("admin", adminInfo);
+        data.put("permissions", permissionService.permissions(admin.getId()));
+        data.put("menus", permissionService.menuTree(admin.getId()));
+        data.put("superAdmin", permissionService.isSuperAdmin(admin.getId()));
         return data;
     }
 

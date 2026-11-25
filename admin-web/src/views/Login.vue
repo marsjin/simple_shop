@@ -65,7 +65,7 @@ async function handleLogin() {
   loading.value = true
   try {
     const data = await loginApi({ username: form.username, password: form.password })
-    authStore.setAuth(data.token, data.admin)
+    authStore.setAuth(data.token, data.admin, data.permissions, data.menus, data.superAdmin)
     ElMessage.success('登录成功')
     router.replace(route.query.redirect || '/products')
   } catch (e) {

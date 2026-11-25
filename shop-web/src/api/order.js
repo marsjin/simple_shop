@@ -1,8 +1,13 @@
 import request from './request'
 
-// 提交订单（立即购买）
+// 提交订单（支持立即购买与购物车多商品）
 export function createOrder(data) {
   return request.post('/orders', data)
+}
+
+// 结算预览：校验库存并返回金额
+export function previewOrder(data) {
+  return request.post('/orders/preview', data)
 }
 
 // 订单列表（分页）

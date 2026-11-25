@@ -35,6 +35,11 @@ public class OrderController {
         return Result.ok(data);
     }
 
+    @PostMapping("/preview")
+    public Result<Map<String, Object>> preview(@RequestBody OrderService.CreateRequest request) {
+        return Result.ok(orderService.preview(UserContext.userId(), request));
+    }
+
     @GetMapping
     public Result<PageResult<Map<String, Object>>> list(@RequestParam(required = false) Integer status,
                                                         @RequestParam(defaultValue = "1") long page,

@@ -28,6 +28,12 @@ const routes = [
     meta: { auth: true, title: '确认订单' }
   },
   {
+    path: '/cart',
+    name: 'cart',
+    component: () => import('@/views/Cart.vue'),
+    meta: { auth: true, showTab: true, title: '购物车' }
+  },
+  {
     path: '/pay/:orderNo',
     name: 'pay',
     component: () => import('@/views/Pay.vue'),

@@ -3,11 +3,14 @@ package com.simpleshop.service;
 import com.simpleshop.common.PageResult;
 import lombok.Data;
 
+import java.util.List;
 import java.util.Map;
 
 public interface OrderService {
 
     String create(Long userId, CreateRequest request);
+
+    Map<String, Object> preview(Long userId, CreateRequest request);
 
     PageResult<Map<String, Object>> list(Long userId, Integer status, long page, long size);
 
@@ -28,10 +31,19 @@ public interface OrderService {
     @Data
     class CreateRequest {
         private Long productId;
+        private Long skuId;
         private String specText;
         private Integer quantity;
         private Long addressId;
         private String remark;
+        private List<Item> items;
+        private List<Long> cartItemIds;
+    }
+
+    @Data
+    class Item {
+        private Long skuId;
+        private Integer quantity;
     }
 
     @Data

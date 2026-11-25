@@ -14,9 +14,17 @@ public class Category {
     @TableId(type = IdType.AUTO)
     private Long id;
 
+    private Long parentId;
+
+    private Integer level;
+
+    private String path;
+
     private String name;
 
     private Integer sort;
+
+    private Integer showInNav;
 
     private Integer status;
 

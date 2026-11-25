@@ -20,6 +20,8 @@ public class Admin {
 
     private String name;
 
+    private Integer status;
+
     private LocalDateTime lastLoginAt;
 
     private LocalDateTime createdAt;

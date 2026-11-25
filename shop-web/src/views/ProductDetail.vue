@@ -1,322 +1,332 @@
+<template>
+  <div class="product-page">
+    <van-nav-bar title="商品详情" left-arrow fixed placeholder @click-left="router.back()" />
+
+    <div v-if="product" class="content">
+      <van-swipe class="gallery" :autoplay="4000" indicator-color="#fff">
+        <van-swipe-item v-for="(img, index) in images" :key="index">
+          <img :src="img" :alt="product.name" class="gallery-img" />
+        </van-swipe-item>
+      </van-swipe>
+
+      <div class="panel">
+        <div class="price-row">
+          <div class="price">
+            <span class="symbol">¥</span>
+            <span class="amount">{{ formatPrice(currentPrice) }}</span>
+          </div>
+          <div class="sales">已售 {{ product.sales || 0 }}</div>
+        </div>
+        <h1 class="name">{{ product.name }}</h1>
+      </div>
+
+      <div class="panel">
+        <div v-if="needSpec" class="spec-block">
+          <div class="block-title">选择规格</div>
+          <div class="spec-options">
+            <button
+              v-for="sku in product.skus"
+              :key="sku.id"
+              :class="['spec-option', { active: currentSku && currentSku.id === sku.id }]"
+              :disabled="Number(sku.stock) <= 0"
+              @click="selectSku(sku)"
+            >
+              {{ sku.specText || '默认规格' }}
+              <span v-if="Number(sku.stock) <= 0" class="sold-out">售罄</span>
+            </button>
+          </div>
+        </div>
+        <van-cell title="库存" :value="stockText" />
+        <van-cell title="数量">
+          <template #value>
+            <van-stepper
+              v-model="quantity"
+              :min="1"
+              :max="Math.max(currentStock, 1)"
+              :disabled="currentStock <= 0"
+              integer
+            />
+          </template>
+        </van-cell>
+      </div>
+
+      <div v-if="product.description" class="panel">
+        <div class="block-title">商品详情</div>
+        <div class="description" v-html="product.description" />
+      </div>
+    </div>
+
+    <van-loading v-else class="loading" size="24px" vertical>加载中...</van-loading>
+
+    <div class="action-bar">
+      <van-button
+        class="cart-btn"
+        type="default"
+        round
+        :disabled="!canBuy"
+        @click="handleAddCart"
+      >
+        加入购物车
+      </van-button>
+      <van-button
+        class="buy-btn"
+        type="primary"
+        round
+        :disabled="!canBuy"
+        @click="handleBuyNow"
+      >
+        {{ currentStock <= 0 ? '已售罄' : '立即购买' }}
+      </van-button>
+    </div>
+  </div>
+</template>
+
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { showToast, showDialog } from 'vant'
+import { showToast } from 'vant'
 import { getProduct } from '@/api/product'
-import { getPublicSettings } from '@/api/setting'
+import { addToCart } from '@/api/cart'
 import { useUserStore } from '@/stores/user'
-import { formatPrice, parseImages, parseSpecOptions, stockClass, stockText, freightTip } from '@/utils/format'
+import { formatPrice } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
 const product = ref(null)
-const settings = ref(null)
-const loading = ref(true)
-const unavailable = ref(false)
-
+const currentSkuId = ref(null)
 const quantity = ref(1)
-const selectedSpec = ref('')
 
 const images = computed(() => {
   if (!product.value) return []
-  const arr = parseImages(product.value.images)
-  if (arr.length) return arr
-  return parseImages(product.value.coverImage).length
-    ? parseImages(product.value.coverImage)
-    : product.value.coverImage
-      ? [product.value.coverImage]
-      : []
+  const list = Array.isArray(product.value.images) ? product.value.images.filter(Boolean) : []
+  if (list.length) return list
+  return product.value.coverImage ? [product.value.coverImage] : []
 })
 
-const specOptions = computed(() => parseSpecOptions(product.value?.specOptions))
-const needSpec = computed(() => Number(product.value?.specType ?? 0) !== 0 && specOptions.value.length > 0)
-const maxQuantity = computed(() => Math.min(Number(product.value?.stock || 0), 99))
-const soldOut = computed(() => Number(product.value?.stock || 0) <= 0)
+const needSpec = computed(() =>
+  (product.value?.skus || []).some((sku) => String(sku.specText || '').trim() !== '')
+)
 
-async function load() {
-  loading.value = true
+const currentSku = computed(() => {
+  const skus = product.value?.skus || []
+  return skus.find((sku) => sku.id === currentSkuId.value) || null
+})
+
+const currentPrice = computed(() => {
+  if (currentSku.value) return Number(currentSku.value.price)
+  return Number(product.value?.price || 0)
+})
+
+const currentStock = computed(() => Number(currentSku.value?.stock || 0))
+
+const canBuy = computed(() => Boolean(currentSku.value) && currentStock.value > 0)
+
+const stockText = computed(() => {
+  if (!currentSku.value) return '请选择规格'
+  return currentStock.value > 0 ? `${currentStock.value} 件` : '已售罄'
+})
+
+function selectSku(sku) {
+  if (Number(sku.stock) <= 0) {
+    showToast('该规格已售罄')
+    return
+  }
+  currentSkuId.value = sku.id
+  if (quantity.value > Number(sku.stock)) {
+    quantity.value = Number(sku.stock)
+  }
+}
+
+async function loadProduct() {
   try {
     const data = await getProduct(route.params.id)
-    if (!data || (data.status !== undefined && Number(data.status) === 0)) {
-      unavailable.value = true
-    } else {
-      product.value = data
-      restoreSelection()
+    product.value = data
+    const skus = data?.skus || []
+    const cached = Number(sessionStorage.getItem(`selectedSku_${data.id}`))
+    const preferred = skus.find((sku) => sku.id === cached && Number(sku.stock) > 0)
+    const available = skus.find((sku) => Number(sku.stock) > 0)
+    const selected = preferred || available || skus[0]
+    if (selected) {
+      currentSkuId.value = selected.id
     }
   } catch (e) {
-    unavailable.value = true
-  } finally {
-    loading.value = false
+    product.value = null
   }
 }
 
-async function loadSettings() {
+function ensureLogin() {
+  if (userStore.isLoggedIn) return true
+  router.push({ path: '/login', query: { redirect: route.fullPath } })
+  return false
+}
+
+async function handleAddCart() {
+  if (!ensureLogin()) return
+  if (!canBuy.value) {
+    showToast('该商品暂时无法购买')
+    return
+  }
   try {
-    settings.value = await getPublicSettings()
+    await addToCart({ skuId: currentSkuId.value, quantity: quantity.value })
+    showToast('已加入购物车')
   } catch (e) {
-    settings.value = null
+    // 错误提示由请求拦截器统一处理
   }
 }
 
-// 从详情页返回时保留已选规格与数量
-function restoreSelection() {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(`spec_${route.params.id}`) || 'null')
-    if (saved) {
-      selectedSpec.value = saved.specText || ''
-      quantity.value = Math.max(1, Number(saved.quantity) || 1)
+function handleBuyNow() {
+  if (!ensureLogin()) return
+  if (!canBuy.value) {
+    showToast('该商品暂时无法购买')
+    return
+  }
+  router.push({
+    path: '/checkout',
+    query: {
+      skuId: currentSkuId.value,
+      quantity: quantity.value
     }
-  } catch (e) {
-    // 忽略缓存异常
-  }
-}
-
-function saveSelection() {
-  if (!product.value) return
-  sessionStorage.setItem(
-    `spec_${product.value.id}`,
-    JSON.stringify({ specText: selectedSpec.value, quantity: quantity.value })
-  )
-}
-
-watch([selectedSpec, quantity], saveSelection)
-
-function buyNow() {
-  if (!product.value || soldOut.value) {
-    showToast('商品已售罄')
-    return
-  }
-  if (needSpec.value && !selectedSpec.value) {
-    showToast('请选择规格')
-    return
-  }
-  const query = {
-    productId: product.value.id,
-    specText: selectedSpec.value || '',
-    quantity: quantity.value
-  }
-  const target = { path: '/checkout', query }
-  if (!userStore.isLoggedIn) {
-    router.push({ path: '/login', query: { redirect: `${target.path}?${new URLSearchParams(query)}` } })
-    return
-  }
-  router.push(target)
-}
-
-function goHome() {
-  router.replace('/')
-}
-
-function showService() {
-  showDialog({
-    title: '联系客服',
-    message: settings.value?.serviceContact || '暂未配置客服联系方式，请到店咨询',
-    confirmButtonText: '知道了'
   })
 }
 
-onMounted(() => {
-  load()
-  loadSettings()
-})
+onMounted(loadProduct)
 </script>
 
-<template>
-  <div class="page detail">
-    <van-nav-bar title="商品详情" left-arrow fixed placeholder @click-left="router.back()" />
-
-    <div v-if="loading" class="state-box muted">加载中...</div>
-
-    <div v-else-if="unavailable" class="state-box">
-      <van-icon name="prob-o" size="42" />
-      <div class="state-text">商品已下架</div>
-      <van-button round type="primary" size="small" @click="goHome">返回首页</van-button>
-    </div>
-
-    <template v-else>
-      <van-swipe v-if="images.length" class="banner" :autoplay="4000" indicator-color="#1f5f4f">
-        <van-swipe-item v-for="(img, index) in images" :key="index">
-          <img :src="img" :alt="product.name" class="banner-img" />
-        </van-swipe-item>
-      </van-swipe>
-      <div v-else class="banner img-ph">
-        <span class="banner-ph-text">{{ (product.name || '商').slice(0, 1) }}</span>
-      </div>
-
-      <div class="card info-card">
-        <div class="price-line">
-          <span class="price big"><span class="price-symbol">¥</span>{{ formatPrice(product.price) }}</span>
-          <span :class="['stock', stockClass(product.stock)]">{{ stockText(product.stock) }}</span>
-        </div>
-        <div class="name">{{ product.name }}</div>
-        <div class="freight muted">运费：{{ freightTip(settings) || '以结算页为准' }}</div>
-      </div>
-
-      <div v-if="needSpec" class="card">
-        <div class="section-title">选择规格</div>
-        <div class="spec-list">
-          <div
-            v-for="opt in specOptions"
-            :key="opt"
-            :class="['spec-item', { active: selectedSpec === opt }]"
-            @click="selectedSpec = opt"
-          >
-            {{ opt }}
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="section-title">
-          <span>购买数量</span>
-          <van-stepper v-model="quantity" :min="1" :max="Math.max(maxQuantity, 1)" integer />
-        </div>
-        <div class="muted tip">单笔最多 99 件，且不超过当前库存</div>
-      </div>
-
-      <div class="card">
-        <div class="section-title">商品详情</div>
-        <div class="rich-text">{{ product.description || '暂无商品描述' }}</div>
-      </div>
-
-      <div class="card plain-rows">
-        <div class="row"><span>发货说明</span><span>付款确认后由店主安排发货，物流单号可在订单详情查看</span></div>
-        <div class="row pressable" @click="showService">
-          <span>客服</span><span class="text-btn">联系店主</span>
-        </div>
-      </div>
-
-      <div class="detail-gap"></div>
-
-      <div class="bottom-bar">
-        <div class="bar-amount">
-          商品小计
-          <b>¥{{ formatPrice(Number(product.price) * quantity) }}</b>
-        </div>
-        <van-button
-          type="primary"
-          round
-          class="buy-btn"
-          :disabled="soldOut"
-          @click="buyNow"
-        >
-          {{ soldOut ? '已售罄' : '立即购买' }}
-        </van-button>
-      </div>
-    </template>
-  </div>
-</template>
-
 <style scoped>
-.detail {
-  padding-bottom: calc(78px + env(safe-area-inset-bottom));
+.product-page {
+  min-height: 100vh;
+  background: #f4f5f7;
+  padding-bottom: 72px;
 }
 
-.banner {
-  width: 100%;
-  aspect-ratio: 1 / 1;
-  background: #eff1f0;
+.gallery {
+  height: 320px;
+  background: #fff;
 }
 
-.banner-img {
+.gallery-img {
   width: 100%;
-  height: 100%;
+  height: 320px;
   object-fit: cover;
-  display: block;
 }
 
-.banner-ph-text {
-  font-size: 64px;
-  color: #c3cbc7;
+.panel {
+  background: #fff;
+  margin-top: 10px;
+  padding: 14px 16px;
 }
 
-.info-card {
-  margin-top: -14px;
-  position: relative;
-  border-radius: 14px 14px 12px 12px;
-}
-
-.price-line {
+.price-row {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
 }
 
-.price.big {
-  font-size: 24px;
+.price {
+  color: var(--brand, #1f5f4f);
+  font-weight: 700;
 }
 
-.stock {
+.price .symbol {
+  font-size: 14px;
+}
+
+.price .amount {
+  font-size: 26px;
+}
+
+.sales {
   font-size: 12px;
+  color: #8a9490;
 }
 
 .name {
   margin-top: 8px;
-  font-size: 16px;
-  line-height: 1.5;
-  font-weight: 500;
+  font-size: 17px;
+  line-height: 1.45;
+  font-weight: 600;
+  color: #26211c;
 }
 
-.freight {
-  margin-top: 6px;
-  font-size: 12px;
+.block-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
 }
 
-.spec-list {
+.spec-options {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  margin-bottom: 10px;
 }
 
-.spec-item {
+.spec-option {
+  border: 1px solid #d9dedb;
+  background: #f8faf9;
+  color: #3c4642;
   padding: 6px 14px;
-  border-radius: 14px;
-  border: 1px solid var(--line);
-  background: #fafbfa;
+  border-radius: 16px;
   font-size: 13px;
-  color: #4a5450;
+  cursor: pointer;
 }
 
-.spec-item.active {
-  border-color: var(--brand);
-  background: var(--brand-soft);
-  color: var(--brand);
+.spec-option.active {
+  border-color: var(--brand, #1f5f4f);
+  background: #e7f2ed;
+  color: var(--brand, #1f5f4f);
+  font-weight: 600;
 }
 
-.tip {
-  font-size: 12px;
+.spec-option:disabled {
+  color: #b7bdb9;
+  background: #f1f2f1;
+  cursor: not-allowed;
 }
 
-.plain-rows .row {
-  border-top: 1px solid var(--line);
-  padding: 10px 0;
+.sold-out {
+  margin-left: 4px;
+  font-size: 11px;
 }
 
-.plain-rows .row:first-child {
-  border-top: none;
+.description {
+  font-size: 14px;
+  line-height: 1.8;
+  color: #4a544f;
+  word-break: break-word;
 }
 
-.detail-gap {
-  height: 20px;
+.loading {
+  margin-top: 80px;
+}
+
+.action-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid #ebedec;
+}
+
+.action-bar .van-button {
+  flex: 1;
+  height: 42px;
+}
+
+.cart-btn {
+  border-color: var(--brand, #1f5f4f);
+  color: var(--brand, #1f5f4f);
 }
 
 .buy-btn {
-  width: 132px;
-}
-
-.state-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
-  padding: 120px 24px;
-  color: var(--muted);
-}
-
-.state-text {
-  color: var(--text);
-  font-size: 16px;
+  background: var(--brand, #1f5f4f);
+  border-color: var(--brand, #1f5f4f);
 }
 </style>

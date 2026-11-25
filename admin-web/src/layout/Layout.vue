@@ -10,30 +10,22 @@
         active-text-color="#409eff"
         class="side-menu"
       >
-        <el-menu-item index="/products">
-          <el-icon><Goods /></el-icon>
-          <span>商品管理</span>
-        </el-menu-item>
-        <el-menu-item index="/categories">
-          <el-icon><Menu /></el-icon>
-          <span>分类管理</span>
-        </el-menu-item>
-        <el-menu-item index="/orders">
-          <el-icon><Tickets /></el-icon>
-          <span>订单管理</span>
-        </el-menu-item>
-        <el-menu-item index="/users">
-          <el-icon><User /></el-icon>
-          <span>用户管理</span>
-        </el-menu-item>
-        <el-menu-item index="/settings">
-          <el-icon><Setting /></el-icon>
-          <span>店铺设置</span>
-        </el-menu-item>
-        <el-menu-item index="/access-logs">
-          <el-icon><Document /></el-icon>
-          <span>访问日志</span>
-        </el-menu-item>
+        <template v-for="item in menus" :key="item.id || item.path">
+          <el-sub-menu v-if="item.children && item.children.length" :index="item.path || String(item.id)">
+            <template #title>
+              <el-icon><component :is="iconOf(item)" /></el-icon>
+              <span>{{ item.name }}</span>
+            </template>
+            <el-menu-item v-for="child in item.children" :key="child.id || child.path" :index="child.path">
+              <el-icon><component :is="iconOf(child)" /></el-icon>
+              <span>{{ child.name }}</span>
+            </el-menu-item>
+          </el-sub-menu>
+          <el-menu-item v-else :index="item.path">
+            <el-icon><component :is="iconOf(item)" /></el-icon>
+            <span>{{ item.name }}</span>
+          </el-menu-item>
+        </template>
       </el-menu>
     </el-aside>
     <el-container>
@@ -54,7 +46,17 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Goods, Menu, Tickets, User, Setting, Document } from '@element-plus/icons-vue'
+import {
+  Avatar,
+  Box,
+  Document,
+  Goods,
+  Key,
+  Menu,
+  Setting,
+  Tickets,
+  User
+} from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 
@@ -62,12 +64,41 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
+const iconMap = {
+  product: Goods,
+  category: Menu,
+  order: Tickets,
+  user: User,
+  setting: Setting,
+  log: Document,
+  inventory: Box,
+  admin: Avatar,
+  role: Key
+}
+
+const fallbackMenus = [
+  { id: 'product', name: '商品管理', path: '/products', permission: 'product' },
+  { id: 'category', name: '分类管理', path: '/categories', permission: 'category' },
+  { id: 'order', name: '订单管理', path: '/orders', permission: 'order' },
+  { id: 'user', name: '用户管理', path: '/users', permission: 'user' },
+  { id: 'inventory', name: '库存管理', path: '/inventories', permission: 'inventory' },
+  { id: 'setting', name: '店铺设置', path: '/settings', permission: 'setting' },
+  { id: 'log', name: '访问日志', path: '/access-logs', permission: 'log' },
+  { id: 'admin', name: '账号管理', path: '/admins', permission: 'admin' },
+  { id: 'role', name: '角色权限', path: '/roles', permission: 'role' }
+]
+
+const menus = computed(() => (authStore.menus.length ? authStore.menus : fallbackMenus))
 const activeMenu = computed(() => route.path)
 const pageTitle = computed(() => route.meta.title || '管理后台')
 const adminName = computed(() => {
   const admin = authStore.admin
   return (admin && (admin.name || admin.username)) || '管理员'
 })
+
+function iconOf(item) {
+  return iconMap[item.permission] || Menu
+}
 
 function handleLogout() {
   ElMessageBox.confirm('确定退出登录吗？', '提示', {

@@ -19,6 +19,8 @@ public class OrderItem {
 
     private Long productId;
 
+    private Long skuId;
+
     private String productName;
 
     private String productImage;

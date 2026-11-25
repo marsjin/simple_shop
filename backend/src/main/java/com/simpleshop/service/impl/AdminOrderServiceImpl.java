@@ -9,13 +9,15 @@ import com.simpleshop.common.BizException;
 import com.simpleshop.common.PageResult;
 import com.simpleshop.entity.Order;
 import com.simpleshop.entity.OrderItem;
-import com.simpleshop.entity.Product;
+import com.simpleshop.entity.ProductSku;
 import com.simpleshop.entity.User;
 import com.simpleshop.mapper.OrderItemMapper;
 import com.simpleshop.mapper.OrderMapper;
 import com.simpleshop.mapper.ProductMapper;
+import com.simpleshop.mapper.ProductSkuMapper;
 import com.simpleshop.mapper.UserMapper;
 import com.simpleshop.service.AdminOrderService;
+import com.simpleshop.service.InventoryService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -36,15 +38,23 @@ public class AdminOrderServiceImpl implements AdminOrderService {
 
     private final ProductMapper productMapper;
 
+    private final ProductSkuMapper productSkuMapper;
+
+    private final InventoryService inventoryService;
+
     private final UserMapper userMapper;
 
     private final ObjectMapper objectMapper;
 
     public AdminOrderServiceImpl(OrderMapper orderMapper, OrderItemMapper orderItemMapper,
-                                 ProductMapper productMapper, UserMapper userMapper, ObjectMapper objectMapper) {
+                                 ProductMapper productMapper, ProductSkuMapper productSkuMapper,
+                                 InventoryService inventoryService, UserMapper userMapper,
+                                 ObjectMapper objectMapper) {
         this.orderMapper = orderMapper;
         this.orderItemMapper = orderItemMapper;
         this.productMapper = productMapper;
+        this.productSkuMapper = productSkuMapper;
+        this.inventoryService = inventoryService;
         this.userMapper = userMapper;
         this.objectMapper = objectMapper;
     }
@@ -213,7 +223,16 @@ public class AdminOrderServiceImpl implements AdminOrderService {
             throw new BizException("已发货或已完成的订单不可取消");
         }
         for (OrderItem item : itemsOfOrder(order.getId())) {
-            productMapper.restoreStock(item.getProductId(), item.getQuantity());
+            Long skuId = item.getSkuId();
+            if (skuId == null || skuId <= 0) {
+                ProductSku sku = productSkuMapper.selectOne(new LambdaQueryWrapper<ProductSku>()
+                        .eq(ProductSku::getProductId, item.getProductId())
+                        .orderByAsc(ProductSku::getSort)
+                        .orderByAsc(ProductSku::getId)
+                        .last("LIMIT 1"));
+                skuId = sku == null ? null : sku.getId();
+            }
+            inventoryService.restore(skuId, item.getQuantity(), order.getOrderNo(), "管理员取消订单返还");
         }
     }
 
@@ -272,6 +291,7 @@ public class AdminOrderServiceImpl implements AdminOrderService {
             Map<String, Object> map = new LinkedHashMap<>();
             map.put("id", item.getId());
             map.put("productId", item.getProductId());
+            map.put("skuId", item.getSkuId());
             map.put("productName", item.getProductName());
             map.put("productImage", item.getProductImage());
             map.put("specText", item.getSpecText());

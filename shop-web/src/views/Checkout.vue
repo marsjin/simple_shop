@@ -1,316 +1,458 @@
+<template>
+  <div class="checkout-page">
+    <van-nav-bar title="确认订单" left-arrow fixed placeholder @click-left="router.back()" />
+
+    <div v-if="loading" class="loading">
+      <van-loading size="24px" vertical>加载中...</van-loading>
+    </div>
+
+    <template v-else>
+      <div class="panel address" @click="openAddress">
+        <template v-if="selectedAddress">
+          <div class="address-main">
+            <div class="receiver">
+              {{ selectedAddress.receiverName }}
+              <span class="phone">{{ selectedAddress.receiverPhone }}</span>
+            </div>
+            <div class="address-detail">
+              {{ selectedAddress.province }}{{ selectedAddress.city }}{{ selectedAddress.district }}{{ selectedAddress.detail }}
+            </div>
+          </div>
+          <van-icon name="arrow" class="arrow" />
+        </template>
+        <template v-else>
+          <div class="no-address">
+            <van-icon name="location-o" />
+            <span>请先添加收货地址</span>
+          </div>
+          <van-icon name="arrow" class="arrow" />
+        </template>
+      </div>
+
+      <div class="panel">
+        <div class="panel-title">商品清单</div>
+        <div v-for="item in items" :key="item.skuId" class="goods-item">
+          <img :src="item.coverImage" :alt="item.productName" class="goods-img" />
+          <div class="goods-main">
+            <div class="goods-name">{{ item.productName }}</div>
+            <div class="goods-spec">{{ item.specText || '默认规格' }}</div>
+            <div v-if="!item.available" class="stock-error">
+              库存不足，仅剩 {{ item.stock }} 件
+            </div>
+            <div class="goods-bottom">
+              <span class="goods-price">¥{{ formatPrice(item.price) }}</span>
+              <span class="goods-qty">×{{ item.quantity }}</span>
+            </div>
+          </div>
+          <div class="goods-subtotal">¥{{ formatPrice(item.subtotal) }}</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <van-field
+          v-model="remark"
+          label="订单备注"
+          type="textarea"
+          rows="2"
+          maxlength="100"
+          show-word-limit
+          placeholder="选填，可备注发货要求"
+        />
+      </div>
+
+      <div class="panel amount">
+        <van-cell title="商品金额" :value="`¥${formatPrice(preview.goodsAmount)}`" />
+        <van-cell title="运费" :value="`¥${formatPrice(preview.freightAmount)}`" />
+        <van-cell title="应付金额" :value="`¥${formatPrice(preview.payAmount)}`" class="pay-cell" />
+      </div>
+
+      <div v-if="!preview.available" class="stock-tip">
+        部分商品库存不足，请返回购物车调整数量后再结算
+      </div>
+    </template>
+
+    <div class="submit-bar">
+      <div class="submit-total">
+        应付：<span class="amount">¥{{ formatPrice(preview.payAmount) }}</span>
+      </div>
+      <van-button
+        type="primary"
+        round
+        class="submit-btn"
+        :loading="submitting"
+        :disabled="loading || !selectedAddress || !preview.available || !items.length"
+        @click="handleSubmit"
+      >
+        提交订单
+      </van-button>
+    </div>
+
+    <van-popup v-model:show="addressPopup" position="bottom" round>
+      <div class="popup-head">
+        <span>选择收货地址</span>
+        <van-button size="mini" type="primary" plain @click="goAddresses">管理地址</van-button>
+      </div>
+      <div class="address-list">
+        <div
+          v-for="address in addresses"
+          :key="address.id"
+          :class="['address-option', { active: selectedAddress && selectedAddress.id === address.id }]"
+          @click="selectAddress(address)"
+        >
+          <div class="receiver">
+            {{ address.receiverName }}
+            <span class="phone">{{ address.receiverPhone }}</span>
+            <van-tag v-if="Number(address.isDefault) === 1" type="primary" size="mini">默认</van-tag>
+          </div>
+          <div class="address-detail">
+            {{ address.province }}{{ address.city }}{{ address.district }}{{ address.detail }}
+          </div>
+        </div>
+        <van-empty v-if="!addresses.length" description="暂无收货地址" />
+      </div>
+    </van-popup>
+  </div>
+</template>
+
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { showToast } from 'vant'
-import { getProduct } from '@/api/product'
-import { getPublicSettings } from '@/api/setting'
 import { getAddresses } from '@/api/address'
-import { createOrder } from '@/api/order'
-import AddressPicker from '@/components/AddressPicker.vue'
-import { calcFreight, formatPrice, parseImages } from '@/utils/format'
+import { createOrder, previewOrder } from '@/api/order'
+import { getProduct } from '@/api/product'
+import { formatPrice } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
 
-const productId = Number(route.query.productId)
-const specText = typeof route.query.specText === 'string' ? route.query.specText : ''
-const quantity = Math.max(1, Number(route.query.quantity) || 1)
-
-const product = ref(null)
-const settings = ref(null)
+const loading = ref(true)
+const submitting = ref(false)
 const addresses = ref([])
 const selectedAddress = ref(null)
+const addressPopup = ref(false)
 const remark = ref('')
-const submitting = ref(false)
-const showPicker = ref(false)
-const loading = ref(true)
-
-const goodsAmount = computed(() => Number(product.value?.price || 0) * quantity)
-const freight = computed(() => calcFreight(settings.value, goodsAmount.value))
-const payAmount = computed(() => goodsAmount.value + freight.value)
-const cover = computed(() => (product.value ? parseImages(product.value.coverImage || product.value.images)[0] || '' : ''))
-const addressFull = computed(() => {
-  const a = selectedAddress.value
-  return a ? `${a.province}${a.city}${a.district} ${a.detail}` : ''
+const items = ref([])
+const preview = reactive({
+  goodsAmount: 0,
+  freightAmount: 0,
+  payAmount: 0,
+  available: false
 })
 
-async function loadAll() {
-  loading.value = true
+const cartItemIds = computed(() =>
+  route.query.cartItemIds
+    ? String(route.query.cartItemIds)
+        .split(',')
+        .map((id) => Number(id))
+        .filter((id) => id > 0)
+    : []
+)
+const directSkuId = ref(Number(route.query.skuId) || 0)
+const directQuantity = ref(Number(route.query.quantity) || 1)
+
+function buildPayload() {
+  if (cartItemIds.value.length) {
+    return { cartItemIds: cartItemIds.value }
+  }
+  return { items: [{ skuId: directSkuId.value, quantity: directQuantity.value }] }
+}
+
+async function loadAddresses() {
   try {
-    const [productData, settingsData, addressData] = await Promise.all([
-      getProduct(productId),
-      getPublicSettings().catch(() => null),
-      getAddresses().catch(() => [])
-    ])
-    if (!productData || (productData.status !== undefined && Number(productData.status) === 0)) {
-      showToast('商品已下架')
+    const data = await getAddresses()
+    addresses.value = Array.isArray(data) ? data : data?.list || []
+    selectedAddress.value =
+      addresses.value.find((address) => Number(address.isDefault) === 1) || addresses.value[0] || null
+  } catch (e) {
+    addresses.value = []
+    selectedAddress.value = null
+  }
+}
+
+async function loadPreview() {
+  if (!cartItemIds.value.length) {
+    if (!directSkuId.value && route.query.productId) {
+      const product = await getProduct(route.query.productId)
+      const first = (product?.skus || []).find((sku) => Number(sku.stock) > 0) || product?.skus?.[0]
+      if (first) directSkuId.value = first.id
+    }
+    if (!directSkuId.value) {
+      showToast('商品信息已失效，请重新选择')
       router.replace('/')
       return
     }
-    product.value = productData
-    settings.value = settingsData
-    const rows = Array.isArray(addressData) ? addressData : addressData?.list || []
-    addresses.value = rows
-    selectedAddress.value = rows.find((a) => Number(a.isDefault) === 1) || rows[0] || null
-  } catch (e) {
-    router.replace('/')
-  } finally {
-    loading.value = false
   }
+  const data = await previewOrder(buildPayload())
+  items.value = data?.items || []
+  preview.goodsAmount = Number(data?.goodsAmount) || 0
+  preview.freightAmount = Number(data?.freightAmount) || 0
+  preview.payAmount = Number(data?.payAmount) || 0
+  preview.available = Boolean(data?.available)
 }
 
-function addAddress() {
-  router.push({ path: '/address/edit', query: { redirect: route.fullPath } })
-}
-
-function editAddress() {
-  if (!selectedAddress.value) return addAddress()
-  router.push({
-    path: `/address/edit/${selectedAddress.value.id}`,
-    query: { redirect: route.fullPath }
-  })
-}
-
-function onAddressSelect(item) {
-  selectedAddress.value = item
-}
-
-async function submit() {
-  if (!selectedAddress.value) {
-    showToast('请先添加收货地址')
+function openAddress() {
+  if (!addresses.value.length) {
+    goAddresses()
     return
   }
-  if (!productId || !quantity) {
-    showToast('商品信息有误，请返回重新选择')
+  addressPopup.value = true
+}
+
+function selectAddress(address) {
+  selectedAddress.value = address
+  addressPopup.value = false
+}
+
+function goAddresses() {
+  router.push({ path: '/addresses', query: { from: 'checkout' } })
+}
+
+async function handleSubmit() {
+  if (!selectedAddress.value) {
+    showToast('请选择收货地址')
+    return
+  }
+  if (!preview.available) {
+    showToast('部分商品库存不足，无法提交')
     return
   }
   submitting.value = true
   try {
     const data = await createOrder({
-      productId,
-      quantity,
-      specText,
+      ...buildPayload(),
       addressId: selectedAddress.value.id,
-      remark: remark.value.trim()
+      remark: remark.value
     })
-    const orderNo = data?.orderNo || data?.order?.orderNo
-    if (!orderNo) {
-      showToast('下单失败，请重试')
-      return
-    }
-    router.replace(`/pay/${orderNo}`)
+    showToast('下单成功')
+    router.replace(`/order/${data.orderNo}`)
   } catch (e) {
-    // 库存不足等错误由请求层 Toast 展示后端 msg，停留本页
+    // 错误提示由请求拦截器统一处理，库存不足会指明商品
+    await loadPreview().catch(() => {})
   } finally {
     submitting.value = false
   }
 }
 
-onMounted(loadAll)
+onMounted(async () => {
+  loading.value = true
+  try {
+    await loadAddresses()
+    await loadPreview()
+  } catch (e) {
+    // 错误提示由请求拦截器统一处理
+  } finally {
+    loading.value = false
+  }
+})
 </script>
 
-<template>
-  <div class="page checkout">
-    <van-nav-bar title="确认订单" left-arrow fixed placeholder @click-left="router.back()" />
-
-    <div v-if="loading" class="loading muted">加载中...</div>
-
-    <template v-else>
-      <div class="card address-card pressable" @click="showPicker = true">
-        <template v-if="selectedAddress">
-          <div class="addr-line">
-            <span class="receiver">{{ selectedAddress.receiverName }}</span>
-            <span class="muted">{{ selectedAddress.receiverPhone }}</span>
-            <van-tag v-if="Number(selectedAddress.isDefault) === 1" type="primary" plain>默认</van-tag>
-          </div>
-          <div class="addr-detail">{{ addressFull }}</div>
-          <van-icon name="arrow" class="addr-arrow" />
-        </template>
-        <template v-else>
-          <div class="addr-empty">
-            <van-icon name="add-o" />
-            <span>新增收货地址</span>
-          </div>
-        </template>
-      </div>
-
-      <div class="card product-card">
-        <div class="thumb">
-          <img v-if="cover" :src="cover" :alt="product.name" />
-          <div v-else class="img-ph thumb-ph">{{ (product.name || '商').slice(0, 1) }}</div>
-        </div>
-        <div class="p-info">
-          <div class="p-name">{{ product.name }}</div>
-          <div class="p-spec muted">{{ specText || '默认规格' }}</div>
-          <div class="p-price">
-            <span class="price">¥{{ formatPrice(product.price) }}</span>
-            <span class="muted">× {{ quantity }}</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="row"><span>商品小计</span><span>¥{{ formatPrice(goodsAmount) }}</span></div>
-        <div class="row"><span>运费</span><span>{{ freight > 0 ? `¥${formatPrice(freight)}` : '包邮' }}</span></div>
-        <div class="divider"></div>
-        <div class="row total"><span>应付合计</span><span class="price">¥{{ formatPrice(payAmount) }}</span></div>
-        <div class="muted fee-tip">运费按店铺规则预计算，最终以下单结果为准</div>
-      </div>
-
-      <div class="card">
-        <div class="section-title">订单备注</div>
-        <van-field
-          v-model="remark"
-          type="textarea"
-          rows="3"
-          maxlength="100"
-          show-word-limit
-          placeholder="选填，最多 100 字"
-          class="remark-field"
-        />
-      </div>
-
-      <div class="bottom-bar">
-        <div class="bar-amount">
-          应付
-          <b>¥{{ formatPrice(payAmount) }}</b>
-        </div>
-        <van-button type="primary" round class="submit-btn" :loading="submitting" @click="submit">
-          提交订单
-        </van-button>
-      </div>
-
-      <AddressPicker
-        v-model:show="showPicker"
-        :selected-id="selectedAddress?.id || ''"
-        @select="onAddressSelect"
-      />
-    </template>
-  </div>
-</template>
-
 <style scoped>
-.checkout {
-  padding-bottom: calc(84px + env(safe-area-inset-bottom));
+.checkout-page {
+  min-height: 100vh;
+  background: #f4f5f7;
+  padding-bottom: 90px;
 }
 
 .loading {
-  padding: 80px 0;
-  text-align: center;
+  padding-top: 80px;
+  display: flex;
+  justify-content: center;
 }
 
-.address-card {
-  position: relative;
-  padding-right: 30px;
+.panel {
+  background: #fff;
+  margin-top: 10px;
+  padding: 12px 14px;
 }
 
-.addr-line {
+.address {
   display: flex;
   align-items: center;
-  gap: 8px;
-  font-size: 15px;
+  gap: 10px;
+  margin-top: 0;
+}
+
+.address-main {
+  flex: 1;
+  min-width: 0;
 }
 
 .receiver {
+  font-size: 15px;
   font-weight: 600;
+  color: #26211c;
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
-.addr-detail {
-  margin-top: 6px;
+.phone {
+  font-weight: 400;
+  color: #6d7772;
+}
+
+.address-detail {
+  margin-top: 4px;
   font-size: 13px;
+  color: #6d7772;
   line-height: 1.5;
-  color: #4a5450;
 }
 
-.addr-arrow {
-  position: absolute;
-  right: 14px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--muted);
+.arrow {
+  color: #a5ada8;
 }
 
-.addr-empty {
+.no-address {
+  flex: 1;
   display: flex;
   align-items: center;
   gap: 6px;
-  color: var(--brand);
+  color: var(--brand, #1f5f4f);
   font-size: 14px;
 }
 
-.product-card {
-  display: flex;
-  gap: 12px;
+.panel-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 10px;
 }
 
-.thumb {
-  width: 78px;
-  height: 78px;
-  flex: none;
+.goods-item {
+  display: flex;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid #f0f2f1;
+}
+
+.goods-item:last-child {
+  border-bottom: none;
+}
+
+.goods-img {
+  width: 70px;
+  height: 70px;
   border-radius: 8px;
-  overflow: hidden;
-  background: #eff1f0;
-}
-
-.thumb img,
-.thumb-ph {
-  width: 100%;
-  height: 100%;
   object-fit: cover;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 24px;
+  background: #f0f2f1;
+  flex: none;
 }
 
-.p-info {
+.goods-main {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
 }
 
-.p-name {
+.goods-name {
   font-size: 14px;
-  line-height: 1.45;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.4;
+  color: #26211c;
 }
 
-.p-spec {
+.goods-spec {
+  margin-top: 4px;
   font-size: 12px;
+  color: #8a9490;
 }
 
-.p-price {
+.stock-error {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #c0392b;
+}
+
+.goods-bottom {
+  margin-top: 8px;
   display: flex;
-  align-items: center;
   justify-content: space-between;
+  font-size: 13px;
+  color: #6d7772;
+}
+
+.goods-price {
+  color: var(--brand, #1f5f4f);
+  font-weight: 600;
+}
+
+.goods-subtotal {
+  font-size: 14px;
+  font-weight: 700;
+  color: #26211c;
+  align-self: flex-end;
+}
+
+.pay-cell :deep(.van-cell__value) {
+  color: #c0392b;
+  font-weight: 700;
+  font-size: 16px;
+}
+
+.stock-tip {
+  margin: 10px 14px 0;
+  padding: 10px 12px;
+  background: #fdf0ef;
+  color: #c0392b;
+  border-radius: 8px;
   font-size: 13px;
 }
 
-.total {
+.submit-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid #ebedec;
 }
 
-.total .price {
-  font-size: 17px;
+.submit-total {
+  font-size: 14px;
+  color: #4a544f;
 }
 
-.fee-tip {
-  margin-top: 4px;
-  font-size: 11px;
-}
-
-.remark-field {
-  padding: 0;
-  background: #fafbfa;
-  border-radius: 8px;
+.submit-total .amount {
+  color: #c0392b;
+  font-size: 20px;
+  font-weight: 700;
 }
 
 .submit-btn {
-  width: 136px;
+  min-width: 130px;
+  height: 42px;
+  background: var(--brand, #1f5f4f);
+  border-color: var(--brand, #1f5f4f);
+}
+
+.popup-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.address-list {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding: 0 16px 20px;
+}
+
+.address-option {
+  border: 1px solid #e6e9e7;
+  border-radius: 8px;
+  padding: 12px;
+  margin-top: 10px;
+}
+
+.address-option.active {
+  border-color: var(--brand, #1f5f4f);
+  background: #f2f8f5;
 }
 </style>

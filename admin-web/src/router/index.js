@@ -38,6 +38,24 @@ const routes = [
         meta: { title: '用户管理' }
       },
       {
+        path: 'inventories',
+        name: 'inventories',
+        component: () => import('@/views/Inventories.vue'),
+        meta: { title: '库存管理' }
+      },
+      {
+        path: 'admins',
+        name: 'admins',
+        component: () => import('@/views/Admins.vue'),
+        meta: { title: '账号管理' }
+      },
+      {
+        path: 'roles',
+        name: 'roles',
+        component: () => import('@/views/Roles.vue'),
+        meta: { title: '角色权限' }
+      },
+      {
         path: 'settings',
         name: 'settings',
         component: () => import('@/views/Settings.vue'),
@@ -59,13 +77,34 @@ const router = createRouter({
   routes
 })
 
+function collectPaths(menus, result = []) {
+  ;(menus || []).forEach((menu) => {
+    if (menu.path) result.push(menu.path)
+    if (menu.children && menu.children.length) collectPaths(menu.children, result)
+  })
+  return result
+}
+
+function readMenus() {
+  try {
+    return JSON.parse(localStorage.getItem('admin_menus') || '[]')
+  } catch (e) {
+    return []
+  }
+}
+
 router.beforeEach((to) => {
   const token = localStorage.getItem('admin_token')
+  const paths = collectPaths(readMenus())
+  const home = paths[0] || '/products'
   if (to.path !== '/login' && !token) {
     return { path: '/login', query: to.fullPath !== '/' ? { redirect: to.fullPath } : {} }
   }
   if (to.path === '/login' && token) {
-    return '/products'
+    return home
+  }
+  if (to.path !== '/login' && token && paths.length && !paths.includes(to.path)) {
+    return home
   }
   return true
 })

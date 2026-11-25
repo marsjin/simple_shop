@@ -60,6 +60,7 @@ loadService()
 
     <van-cell-group inset class="menu">
       <van-cell title="我的订单" is-link icon="orders-o" @click="router.push('/orders')" />
+      <van-cell title="购物车" is-link icon="shopping-cart-o" @click="router.push('/cart')" />
       <van-cell title="收货地址" is-link icon="location-o" @click="router.push('/addresses')" />
       <van-cell title="联系客服" is-link icon="service-o" @click="contactService" />
     </van-cell-group>

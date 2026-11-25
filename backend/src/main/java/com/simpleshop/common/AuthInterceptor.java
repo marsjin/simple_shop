@@ -1,6 +1,9 @@
 package com.simpleshop.common;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.simpleshop.entity.Admin;
+import com.simpleshop.mapper.AdminMapper;
+import com.simpleshop.service.PermissionService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -16,9 +19,16 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     private final ObjectMapper objectMapper;
 
-    public AuthInterceptor(JwtUtil jwtUtil, ObjectMapper objectMapper) {
+    private final AdminMapper adminMapper;
+
+    private final PermissionService permissionService;
+
+    public AuthInterceptor(JwtUtil jwtUtil, ObjectMapper objectMapper,
+                           AdminMapper adminMapper, PermissionService permissionService) {
         this.jwtUtil = jwtUtil;
         this.objectMapper = objectMapper;
+        this.adminMapper = adminMapper;
+        this.permissionService = permissionService;
     }
 
     @Override
@@ -56,6 +66,18 @@ public class AuthInterceptor implements HandlerInterceptor {
             if (!"ADMIN".equals(role)) {
                 return reject(response, 403, "无权限访问");
             }
+            Admin admin = adminMapper.selectById(id);
+            if (admin == null || (admin.getStatus() != null && admin.getStatus() == 0)) {
+                return reject(response, 403, "账号已被禁用");
+            }
+            if (uri.startsWith("/api/admin/me")) {
+                return true;
+            }
+            String permission = requiredPermission(uri);
+            if (permission != null && !permissionService.isSuperAdmin(id)
+                    && !permissionService.permissions(id).contains(permission)) {
+                return reject(response, 403, "无权限访问该功能");
+            }
             return true;
         }
 
@@ -77,8 +99,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         UserContext.clear();
     }
 
-    private boolean isPublic(String uri, String method) {
-        if (uri.startsWith("/uploads/")) {
+    private boolean isPublic(String uri, String method) {        if (uri.startsWith("/uploads/")) {
             return true;
         }
         if (uri.startsWith("/api/auth/")) {
@@ -97,6 +118,40 @@ public class AuthInterceptor implements HandlerInterceptor {
             return true;
         }
         return "GET".equals(method) && "/api/settings/public".equals(uri);
+    }
+
+    private String requiredPermission(String uri) {
+        if (uri.startsWith("/api/admin/inventory-logs")) {
+            return "inventory";
+        }
+        if (uri.startsWith("/api/admin/inventories")) {
+            return "inventory";
+        }
+        if (uri.startsWith("/api/admin/products")) {
+            return "product";
+        }
+        if (uri.startsWith("/api/admin/categories")) {
+            return "category";
+        }
+        if (uri.startsWith("/api/admin/orders")) {
+            return "order";
+        }
+        if (uri.startsWith("/api/admin/users")) {
+            return "user";
+        }
+        if (uri.startsWith("/api/admin/settings")) {
+            return "setting";
+        }
+        if (uri.startsWith("/api/admin/access-logs")) {
+            return "log";
+        }
+        if (uri.startsWith("/api/admin/admins")) {
+            return "admin";
+        }
+        if (uri.startsWith("/api/admin/roles") || uri.startsWith("/api/admin/menus")) {
+            return "role";
+        }
+        return null;
     }
 
     private boolean reject(HttpServletResponse response, int code, String msg) throws IOException {

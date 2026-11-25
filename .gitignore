@@ -35,6 +35,7 @@ backend/uploads/
 .DS_Store
 .screenshots/
 .trae-html-share-packages/
+.trae/
 
 # ===== 证书与密钥 =====
 *.pem

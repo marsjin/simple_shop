@@ -26,12 +26,22 @@ public interface AdminProductService {
         private String coverImage;
         private List<String> images;
         private BigDecimal price;
-        private Integer stock;
         private String description;
         private Integer specType;
         private List<String> specOptions;
         private Integer status;
         private Integer soldOutHidden;
         private Integer sort;
+        private List<SkuForm> skus;
+    }
+
+    @Data
+    class SkuForm {
+        private Long id;
+        private String specText;
+        private BigDecimal price;
+        private Integer stock;
+        private String code;
+        private Integer status;
     }
 }

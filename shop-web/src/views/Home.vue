@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { showDialog } from 'vant'
 import { getPublicSettings } from '@/api/setting'
 import { getCategories, getProducts } from '@/api/product'
@@ -10,8 +10,29 @@ const PAGE_SIZE = 10
 const shopName = ref('极简商城')
 const serviceContact = ref('')
 const categories = ref([])
-const tabs = ref([{ id: '', name: '全部' }])
-const activeCategory = ref('')
+const activeRootId = ref('')
+const activeSecondId = ref('')
+const activeCategoryId = ref('')
+
+const rootCategories = computed(() =>
+  categories.value.filter((item) => Number(item.level) === 1)
+)
+const childCategories = computed(() => {
+  if (!activeRootId.value) return []
+  return categories.value.filter((item) => Number(item.parentId) === Number(activeRootId.value))
+})
+const grandChildCategories = computed(() => {
+  if (!activeSecondId.value) return []
+  return categories.value.filter((item) => Number(item.parentId) === Number(activeSecondId.value))
+})
+const activeRootName = computed(() => {
+  const root = rootCategories.value.find((item) => item.id === activeRootId.value)
+  return root ? root.name : ''
+})
+const activeSecondName = computed(() => {
+  const second = childCategories.value.find((item) => item.id === activeSecondId.value)
+  return second ? second.name : ''
+})
 
 const list = ref([])
 const page = ref(1)
@@ -34,18 +55,15 @@ async function loadSettings() {
 async function loadCategories() {
   try {
     const data = await getCategories()
-    const rows = Array.isArray(data) ? data : data?.list || []
-    categories.value = rows
-    // 后端若自带「全部」分类则不再重复展示
-    tabs.value = [{ id: '', name: '全部' }, ...rows.filter((c) => c.name !== '全部')]
+    categories.value = Array.isArray(data) ? data : data?.list || []
   } catch (e) {
-    tabs.value = [{ id: '', name: '全部' }]
+    categories.value = []
   }
 }
 
 async function fetchPage() {
   const data = await getProducts({
-    categoryId: activeCategory.value || undefined,
+    categoryId: activeCategoryId.value || undefined,
     page: page.value,
     size: PAGE_SIZE
   })
@@ -84,9 +102,7 @@ async function onRefresh() {
   }
 }
 
-function switchCategory(id) {
-  if (activeCategory.value === id) return
-  activeCategory.value = id
+function reload() {
   list.value = []
   page.value = 1
   finished.value = false
@@ -98,6 +114,35 @@ function switchCategory(id) {
     .finally(() => {
       loading.value = false
     })
+}
+
+function selectAll() {
+  if (activeRootId.value === '' && activeCategoryId.value === '') return
+  activeRootId.value = ''
+  activeSecondId.value = ''
+  activeCategoryId.value = ''
+  reload()
+}
+
+function selectRoot(id) {
+  if (activeRootId.value === id && activeCategoryId.value === id) return
+  activeRootId.value = id
+  activeSecondId.value = ''
+  activeCategoryId.value = id
+  reload()
+}
+
+function selectChild(id) {
+  if (activeCategoryId.value === id) return
+  activeSecondId.value = id
+  activeCategoryId.value = id
+  reload()
+}
+
+function selectGrandChild(id) {
+  if (activeCategoryId.value === id) return
+  activeCategoryId.value = id
+  reload()
 }
 
 function showService() {
@@ -126,12 +171,50 @@ onMounted(() => {
 
     <div class="cats">
       <div
-        v-for="tab in tabs"
-        :key="tab.id"
-        :class="['cat', { active: activeCategory === tab.id }]"
-        @click="switchCategory(tab.id)"
+        :class="['cat', { active: activeRootId === '' }]"
+        @click="selectAll"
       >
-        {{ tab.name }}
+        全部
+      </div>
+      <div
+        v-for="cat in rootCategories"
+        :key="cat.id"
+        :class="['cat', { active: Number(activeRootId) === Number(cat.id) }]"
+        @click="selectRoot(cat.id)"
+      >
+        {{ cat.name }}
+      </div>
+    </div>
+    <div v-if="childCategories.length" class="cats sub">
+      <div
+        :class="['cat', { active: Number(activeCategoryId) === Number(activeRootId) }]"
+        @click="selectRoot(activeRootId)"
+      >
+        全部{{ activeRootName }}
+      </div>
+      <div
+        v-for="cat in childCategories"
+        :key="cat.id"
+        :class="['cat', { active: Number(activeCategoryId) === Number(cat.id) }]"
+        @click="selectChild(cat.id)"
+      >
+        {{ cat.name }}
+      </div>
+    </div>
+    <div v-if="grandChildCategories.length" class="cats sub">
+      <div
+        :class="['cat', { active: Number(activeCategoryId) === Number(activeSecondId) }]"
+        @click="selectChild(activeSecondId)"
+      >
+        全部{{ activeSecondName }}
+      </div>
+      <div
+        v-for="cat in grandChildCategories"
+        :key="cat.id"
+        :class="['cat', { active: Number(activeCategoryId) === Number(cat.id) }]"
+        @click="selectGrandChild(cat.id)"
+      >
+        {{ cat.name }}
       </div>
     </div>
 
@@ -205,6 +288,15 @@ onMounted(() => {
 .cat.active {
   background: var(--brand);
   color: #fff;
+}
+
+.cats.sub {
+  padding-top: 0;
+}
+
+.cats.sub .cat {
+  padding: 4px 12px;
+  font-size: 12px;
 }
 
 .grid {
