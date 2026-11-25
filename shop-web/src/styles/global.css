@@ -1,0 +1,209 @@
+/* 全局移动端样式：480px 居中、白底、单一主色 */
+:root {
+  --brand: #1f5f4f;
+  --brand-soft: #e9f1ee;
+  --text: #1f2623;
+  --muted: #8a9490;
+  --line: #ecefed;
+  --page-bg: #f6f8f7;
+  --danger: #d05a4e;
+
+  --van-primary-color: #1f5f4f;
+  --van-button-primary-background: #1f5f4f;
+  --van-button-primary-border-color: #1f5f4f;
+  --van-tabbar-item-active-color: #1f5f4f;
+  --van-tabbar-item-background-color: transparent;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', Arial, sans-serif;
+  color: var(--text);
+  background: #e9ecea;
+  -webkit-font-smoothing: antialiased;
+  font-size: 14px;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+/* 桌面端两侧浅灰，内容固定 480px */
+.app-shell {
+  position: relative;
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: var(--page-bg);
+  box-shadow: 0 0 30px rgba(0, 0, 0, 0.06);
+  overflow-x: hidden;
+}
+
+.page {
+  min-height: 100vh;
+  padding-bottom: 24px;
+}
+
+.page--tabbar {
+  padding-bottom: calc(72px + constant(safe-area-inset-bottom));
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+
+/* 固定元素限制在 480px 内 */
+.van-tabbar--fixed,
+.van-nav-bar--fixed,
+.bottom-bar {
+  left: 50% !important;
+  transform: translateX(-50%);
+  width: 100%;
+  max-width: 480px;
+}
+
+.van-tabbar--fixed {
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+.bottom-bar {
+  position: fixed;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 1px solid var(--line);
+}
+
+/* 卡片与分隔线 */
+.card {
+  margin: 12px;
+  padding: 14px;
+  background: #fff;
+  border-radius: 12px;
+}
+
+.card + .card {
+  margin-top: 0;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.price {
+  color: var(--brand);
+  font-weight: 600;
+}
+
+.price-symbol {
+  font-size: 12px;
+}
+
+.stock--ok {
+  color: var(--muted);
+}
+
+.stock--low {
+  color: #b7791f;
+}
+
+.stock--out {
+  color: var(--muted);
+}
+
+/* 图片灰色占位 */
+.img-ph {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eff1f0;
+  color: #b3bcb8;
+  font-weight: 600;
+  user-select: none;
+}
+
+/* 商品图文描述 */
+.rich-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  line-height: 1.7;
+  color: #4a5450;
+  font-size: 13px;
+}
+
+/* 底部操作按钮 */
+.bottom-bar .bar-amount {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.bottom-bar .bar-amount b {
+  display: block;
+  margin-top: 2px;
+  font-size: 18px;
+  color: var(--brand);
+}
+
+.text-btn {
+  color: var(--brand);
+}
+
+.divider {
+  height: 1px;
+  background: var(--line);
+  margin: 12px 0;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 13px;
+}
+
+.row > span:first-child {
+  color: var(--muted);
+  flex: none;
+}
+
+.row > span:last-child {
+  text-align: right;
+  word-break: break-all;
+}
+
+.empty-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 90px 0 40px;
+  color: var(--muted);
+}
+
+/* 通用点击反馈 */
+.pressable:active {
+  opacity: 0.75;
+}

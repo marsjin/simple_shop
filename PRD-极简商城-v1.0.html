@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>极简商城 PRD v1.0</title>
+<style>
+  :root{
+    --ink:#12161c; --ink-2:#3d4553; --ink-3:#6b7484;
+    --line:#e4e8ee; --line-2:#eef1f5;
+    --bg:#ffffff; --bg-soft:#f6f8fa; --bg-warm:#fbfaf7;
+    --brand:#1f5f4f; --brand-2:#2f7a65; --brand-soft:#eaf3ef;
+    --warn:#a8611a; --warn-soft:#fdf4e8; --warn-line:#f0dcbd;
+    --danger:#a8332a; --danger-soft:#fbeceb;
+    --ok:#1f6b4a; --ok-soft:#e9f4ee;
+    --radius:10px;
+    --mono:"SFMono-Regular",ui-monospace,Menlo,Consolas,monospace;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg-warm);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.75;-webkit-font-smoothing:antialiased}
+  .layout{display:grid;grid-template-columns:248px minmax(0,1fr);max-width:1240px;margin:0 auto}
+  nav{position:sticky;top:0;align-self:start;height:100vh;overflow-y:auto;padding:34px 20px 40px 24px;border-right:1px solid var(--line);background:var(--bg-warm)}
+  nav .brand{font-weight:700;font-size:15px;letter-spacing:.02em}
+  nav .brand span{display:block;font-weight:400;font-size:11.5px;color:var(--ink-3);letter-spacing:.08em;margin-top:4px;text-transform:uppercase}
+  nav ol{list-style:none;margin:26px 0 0;padding:0;font-size:13.5px}
+  nav ol li{margin:0 0 2px}
+  nav a{display:block;padding:6px 10px;border-radius:6px;color:var(--ink-2);text-decoration:none;line-height:1.4}
+  nav a:hover{background:var(--brand-soft);color:var(--brand)}
+  nav a.sub{padding-left:24px;font-size:12.5px;color:var(--ink-3)}
+  main{padding:44px 56px 90px;background:var(--bg);min-width:0}
+  header.doc{border-bottom:1px solid var(--line);padding-bottom:26px;margin-bottom:34px}
+  .kicker{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--brand);font-weight:600}
+  h1{font-size:29px;line-height:1.3;margin:10px 0 14px;letter-spacing:-.01em}
+  .meta{display:flex;flex-wrap:wrap;gap:6px 26px;font-size:12.5px;color:var(--ink-3)}
+  .meta b{color:var(--ink-2);font-weight:600}
+  h2{font-size:20px;margin:52px 0 14px;padding-top:8px;letter-spacing:-.01em}
+  h2 .num{color:var(--brand);font-family:var(--mono);font-size:13px;margin-right:8px;vertical-align:2px}
+  h3{font-size:15.5px;margin:30px 0 8px}
+  h4{font-size:14px;margin:18px 0 6px;color:var(--ink-2)}
+  p{margin:9px 0}
+  ul,ol{margin:9px 0;padding-left:22px}
+  li{margin:4px 0}
+  code{font-family:var(--mono);font-size:12.5px;background:var(--bg-soft);padding:1px 5px;border-radius:4px;border:1px solid var(--line-2)}
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13px;line-height:1.6}
+  th,td{text-align:left;vertical-align:top;padding:9px 11px;border-bottom:1px solid var(--line-2)}
+  th{background:var(--bg-soft);font-weight:600;color:var(--ink-2);font-size:12.5px;white-space:nowrap}
+  td strong{font-weight:600}
+  .lead{font-size:15.5px;color:var(--ink-2);margin:0 0 6px}
+  .tag{display:inline-block;font-size:11px;line-height:1.6;padding:1px 7px;border-radius:20px;border:1px solid var(--line);color:var(--ink-3);background:var(--bg);margin-right:4px;white-space:nowrap}
+  .tag.p0{border-color:#cfe3d9;background:var(--brand-soft);color:var(--brand)}
+  .tag.p1{border-color:#d9e2f0;background:#eef3fb;color:#31547f}
+  .tag.tbd{border-color:var(--warn-line);background:var(--warn-soft);color:var(--warn)}
+  .callout{border:1px solid var(--line);border-left:3px solid var(--brand);background:var(--bg-soft);padding:14px 18px;border-radius:0 var(--radius) var(--radius) 0;margin:18px 0}
+  .callout.warn{border-left-color:var(--warn);background:var(--warn-soft)}
+  .callout.danger{border-left-color:var(--danger);background:var(--danger-soft)}
+  .callout .h{font-weight:600;font-size:13px;margin-bottom:4px}
+  .callout p{margin:4px 0;font-size:13.5px}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{border:1px solid var(--line);border-radius:var(--radius);padding:14px 16px;background:var(--bg)}
+  .card h4{margin-top:0}
+  .card ul{margin-bottom:0;font-size:13.5px}
+  .flow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:18px 0;font-size:12.5px}
+  .flow .step{border:1px solid var(--line);background:var(--bg);border-radius:20px;padding:5px 13px;white-space:nowrap}
+  .flow .step.on{border-color:var(--brand-2);background:var(--brand-soft);color:var(--brand);font-weight:600}
+  .flow .step.pay{border-color:var(--warn-line);background:var(--warn-soft);color:var(--warn);font-weight:600}
+  .flow .arrow{color:#aeb6c2}
+  .rule-list{counter-reset:r;list-style:none;padding-left:0}
+  .rule-list>li{counter-increment:r;position:relative;padding-left:34px;margin:14px 0}
+  .rule-list>li::before{content:"R" counter(r,decimal-leading-zero);position:absolute;left:0;top:1px;font-family:var(--mono);font-size:11.5px;color:var(--brand);border:1px solid #cfe3d9;background:var(--brand-soft);border-radius:5px;padding:0 5px}
+  .rule-list b{display:block;font-size:14px;margin-bottom:2px}
+  .tbd{background:var(--warn-soft);border-color:var(--warn-line);color:var(--warn)}
+  .tbd-flag{font-family:var(--mono);font-size:11px;color:var(--warn);border:1px dashed var(--warn-line);padding:0 4px;border-radius:4px;white-space:nowrap}
+  .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:14px 0}
+  .tbl-wrap table{margin:0}
+  footer{border-top:1px solid var(--line);margin-top:56px;padding-top:18px;font-size:12px;color:var(--ink-3)}
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr}
+    nav{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line);padding:20px}
+    nav ol{display:none}
+    main{padding:28px 20px 60px}
+    .grid2{grid-template-columns:1fr}
+    h1{font-size:23px}
+  }
+  @media print{nav{display:none}.layout{display:block}main{padding:0}body{background:#fff}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav>
+  <div class="brand">极简商城 PRD<span>MVP v1.0 · 2026-11-25</span></div>
+  <ol>
+    <li><a href="#s0">0 · 规划评估</a></li>
+    <li><a href="#s1">1 · 背景与目标</a></li>
+    <li><a href="#s2">2 · 范围</a></li>
+    <li><a href="#s3">3 · 角色、对象与状态</a></li>
+    <li><a href="#s4">4 · 前台功能需求</a></li>
+    <li><a href="#s4-1" class="sub">4.1 商品浏览</a></li>
+    <li><a href="#s4-2" class="sub">4.2 立即购买</a></li>
+    <li><a href="#s4-3" class="sub">4.3 下单</a></li>
+    <li><a href="#s4-4" class="sub">4.4 支付（线下过渡）</a></li>
+    <li><a href="#s4-5" class="sub">4.5 订单查看</a></li>
+    <li><a href="#s4-6" class="sub">4.6 账号与地址</a></li>
+    <li><a href="#s5">5 · 后台功能需求</a></li>
+    <li><a href="#s5-1" class="sub">5.1 商品管理</a></li>
+    <li><a href="#s5-2" class="sub">5.2 订单管理</a></li>
+    <li><a href="#s5-3" class="sub">5.3 用户管理</a></li>
+    <li><a href="#s6">6 · 共性规则</a></li>
+    <li><a href="#s7">7 · 待确认事项</a></li>
+  </ol>
+</nav>
+<main>
+<header class="doc">
+  <div class="kicker">Product Requirements Document</div>
+  <h1>极简商城 MVP · 产品需求文档</h1>
+  <p class="lead">单商户、单品直购、线下收款的移动端商城。目标是把「看到商品 → 下单 → 付款 → 收到货」这条唯一必须成立的链路做通，其余一律延后。</p>
+  <div class="meta">
+    <span><b>版本</b> v1.0</span>
+    <span><b>日期</b> 2026-11-25</span>
+    <span><b>形态</b> 移动端 H5（兼容 PC 浏览）</span>
+    <span><b>支付</b> 线下收款（在线支付预留）</span>
+    <span><b>状态</b> 待评审</span>
+  </div>
+</header>
+
+<h2 id="s0"><span class="num">00</span>规划评估</h2>
+<p class="lead">结论：方向正确，可以按这个范围开工。但有 4 处判断需要修正，否则链路会在真实买卖中卡住。</p>
+
+<h3>0.1 判断正确的部分</h3>
+<table>
+  <tr><th style="width:30%">规划项</th><th>评估</th></tr>
+  <tr><td>按「不做就卖不了货」剪裁</td><td>正确。剪裁标准不是「功能是否常见」，而是「缺少它是否成交不了」，这条标准比多数 MVP 清单更可靠。</td></tr>
+  <tr><td>去掉优惠券 / 拼团 / 秒杀 / 分销 / 多商户 / 多仓库</td><td>正确。这些功能的成本大头不在页面，而在并发、对账、退款分摊和客服解释成本上，没有真实订单量时属于纯负债。</td></tr>
+  <tr><td>后台不做会员等级与积分</td><td>正确。单商户小体量下，用户表只需要「谁下过单、怎么联系上他」。</td></tr>
+  <tr><td>支付链路视为唯一不可省项</td><td>正确。浏览可以粗糙，支付与订单状态一旦错乱，钱和货就对不上。</td></tr>
+</table>
+
+<h3>0.2 需要修正的 4 处</h3>
+<div class="callout danger">
+  <div class="h">修正一：缺「库存与下单的一致性」，会超卖</div>
+  <p>原规划把库存只放在「后台编辑价格和库存」里，属管理动作。但用户下单那一刻必须做库存校验与占用，否则两个人同时买最后一件，后台看到的库存是「卖了 2 件、剩 -1 件」。库存扣减时机必须显式定义：下单占用、取消/超时释放、发货后转为实扣。</p>
+</div>
+<div class="callout danger">
+  <div class="h">修正二：支付未开通时，订单状态机不能写死成「支付成功」</div>
+  <p>你当前没有商户号，走线下收款。此时系统无法知道钱到没到，必须引入「已付款待确认（待审核）」和「付款凭证」两个东西，并由后台人工确认。若直接照搬在线支付的状态机，会出现「用户点了支付、系统没收到回调、订单永远停在待支付」的死单。这份 PRD 已按线下模式重画状态机，并把在线支付作为预留位。</p>
+</div>
+<div class="callout warn">
+  <div class="h">修正三：「订单查看」之外还缺 3 个用户自救动作</div>
+  <p>①取消未付款订单；②未发货前修改收货信息；③查物流单号。这三件事每天都会发生，缺了就只能靠微信私聊客服，等于把客服成本转嫁给自己。都属于低成本高收益，应保留在 P0。</p>
+</div>
+<div class="callout warn">
+  <div class="h">修正四：后台缺「评价/客服」之外的必备项——订单备注与发货信息回填</div>
+  <p>线下收款场景下，用户付款时通常会在转账备注里写订单号，后台必须有「按订单号/手机号搜索」的能力，否则对账只能靠肉眼翻页。这属于支付过渡方案的必要配套，不是加分项。</p>
+</div>
+
+<h3>0.3 对「跳过购物车」的判断</h3>
+<p>支持只做「立即购买」，但要在 PRD 里明确一个后果：客单价低、复购高的品类（零食、日用品）用户会因反复填地址而流失；客单价高、决策慢的品类几乎没有影响。若你的商品属于前者，购物车应作为 P1 第一优先级补上，而不是等「有需要再说」。</p>
+
+<h3>0.4 还需要补的最小项（已纳入本 PRD）</h3>
+<ul>
+  <li><strong>下单页的运费与包邮规则</strong>：哪怕全店包邮，也要在页面写明，否则用户会问「运费多少」。</li>
+  <li><strong>下单后的告知</strong>：支付方式说明（收款码/转账账号）、预计发货时效、客服联系方式。这一条比任何营销功能都更能减少纠纷。</li>
+  <li><strong>商品上下架与「已下架商品」的兜底</strong>：用户从收藏/历史链接进入已下架商品时，要有明确提示并引导回列表，不能白屏。</li>
+</ul>
+
+<h3>0.5 评估小结</h3>
+<table>
+  <tr><th style="width:22%">维度</th><th style="width:12%">评分</th><th>说明</th></tr>
+  <tr><td>范围合理性</td><td>高</td><td>P0 范围已覆盖成交闭环，无冗余功能。</td></tr>
+  <tr><td>链路完整性</td><td>中 → 高</td><td>原规划缺库存一致性、线下支付确认、用户自救动作，本 PRD 已补齐。</td></tr>
+  <tr><td>可落地性</td><td>高</td><td>无并发秒杀、无分布式事务、无多商户分账，单库单表即可承载。</td></tr>
+  <tr><td>主要风险</td><td>—</td><td>线下收款的对账与「付了钱但没下单」的纠纷；建议用固定金额+订单号备注+人工确认来兜。</td></tr>
+</table>
+
+<h2 id="s1"><span class="num">01</span>背景与目标</h2>
+<p>单商户需要通过一个自有网页把商品卖出去，商品数量在几十个量级，SKU 结构单一（一个商品一个价格，最多带颜色/规格）。当前没有微信支付/支付宝商户号，只能先线下收款；也没有运营团队，后台使用者就是店主本人。</p>
+<p>在这种条件下，产品要解决的不是「怎么卖得更多」，而是「怎么让第一个陌生用户不用问人就能把钱付出去」：</p>
+<div class="flow">
+  <span class="step on">看到商品</span><span class="arrow">→</span>
+  <span class="step on">确认价格与库存</span><span class="arrow">→</span>
+  <span class="step on">填地址下单</span><span class="arrow">→</span>
+  <span class="step pay">扫码/转账付款</span><span class="arrow">→</span>
+  <span class="step on">店主确认收款</span><span class="arrow">→</span>
+  <span class="step on">发货填单号</span><span class="arrow">→</span>
+  <span class="step on">用户查看物流</span>
+</div>
+<p><strong>可观察的完成状态</strong>：一个新用户从商品详情页进入，在不联系店主的前提下完成下单与付款，并在订单页看到「待发货 / 已发货」；店主在后台完成一次收款确认与一次发货，全程不需要在聊天工具里补充说明。</p>
+<p><strong>约束条件</strong>（影响需求取舍）：只有店主一人操作后台；无在线支付资质；无短信/推送通道，通知依赖页面内状态与用户主动查看 <span class="tbd-flag">[Assumption, TBD]</span>；不追求高并发，但同一商品可能出现几十人同时抢少量库存。</p>
+
+<h2 id="s2"><span class="num">02</span>范围</h2>
+<h3>2.1 P0：成交闭环（本期必做）</h3>
+<table>
+  <tr><th style="width:16%">模块</th><th>包含内容</th><th style="width:26%">为什么是 P0</th></tr>
+  <tr><td>商品浏览</td><td>分类列表、商品详情（图片、价格、库存状态、描述、购买按钮）</td><td>链路入口，缺了无法开始</td></tr>
+  <tr><td>立即购买</td><td>选规格/数量 → 确认订单页，不做购物车</td><td>替代购物车的最短路径</td></tr>
+  <tr><td>下单</td><td>收货地址选择/新增、运费规则、订单生成、库存占用</td><td>成交的必要条件</td></tr>
+  <tr><td>支付（线下过渡）</td><td>展示收款码/收款账号、用户上传付款凭证、店主确认收款、超时关单</td><td>当前唯一可行的收款方式</td></tr>
+  <tr><td>订单查看</td><td>订单列表、订单详情、状态跟踪、取消、改地址、查看物流单号</td><td>用户自救，减少客服</td></tr>
+  <tr><td>账号与地址</td><td>手机号注册/登录、地址簿（增删改、设默认）</td><td>下单与联系买家的最小账号体系</td></tr>
+  <tr><td>后台·商品管理</td><td>发布/编辑商品、价格、库存、上下架、图片</td><td>没有商品就没有交易</td></tr>
+  <tr><td>后台·订单管理</td><td>订单列表与搜索、确认收款、发货填单号、备注</td><td>履约与对账</td></tr>
+  <tr><td>后台·用户管理</td><td>用户列表（手机号、注册时间、订单数、累计消费）</td><td>找人、售后、识别异常</td></tr>
+</table>
+
+<h3>2.2 P1：有真实订单后再做</h3>
+<ul>
+  <li><strong>在线支付接入</strong>（微信 H5 / 支付宝网页）：替换线下确认环节，状态机与订单结构已预留。</li>
+  <li><strong>购物车</strong>：多商品合并下单。若品类为低客单高频，应优先于其他 P1。</li>
+  <li><strong>商品搜索与筛选</strong>：商品数超过约 100 个、分类超过 6 个后再做。</li>
+  <li><strong>退款/退货流程</strong>：线下场景先走人工协商 + 后台手动标记，暂不做系统化流程。</li>
+  <li><strong>后台首页数据看板</strong>：今日订单、待发货数量、待确认收款数量。属于效率项，可用列表排序替代。</li>
+</ul>
+
+<h3>2.3 明确不做（本期及可见的下一期）</h3>
+<p>优惠券、拼团、秒杀、分销、会员等级与积分、复杂促销规则、多商户、多仓库、商品评价、站内消息/推送、发票系统。理由是这些功能的边际成本集中在异常分支与售后解释上，与当前「先跑通成交」的目标无关。</p>
+
+<div class="callout">
+  <div class="h">范围判断依据</div>
+  <p>每增加一个模块，都要同时回答：它是否阻断「付款」与「发货」？是否会产生对账不一致？是否会带来用户必须联系客服才能解决的问题？三个答案都为「否」的，一律推迟。</p>
+</div>
+
+<h2 id="s3"><span class="num">03</span>角色、对象与状态</h2>
+<h3>3.1 角色</h3>
+<table>
+  <tr><th style="width:16%">角色</th><th style="width:28%">进入方式</th><th>可做什么</th></tr>
+  <tr><td>游客</td><td>直接访问，无需登录</td><td>浏览分类、商品详情；点击购买时被要求登录</td></tr>
+  <tr><td>注册用户</td><td>手机号 + 验证码登录 <span class="tbd-flag">[TBD]</span></td><td>下单、付款、查看/取消自己的订单、维护自己的地址</td></tr>
+  <tr><td>管理员（店主）</td><td>后台独立入口 + 账号密码</td><td>商品上下架与库存价格、确认收款、发货、查看用户与订单</td></tr>
+  <tr><td>运营/客服</td><td>本期不设独立角色</td><td>由管理员承担，不区分权限</td></tr>
+</table>
+<p>权限边界：用户只能看到自己的订单与地址，任何订单查询接口都必须以当前登录用户为过滤条件；管理员可看全量数据，但后台所有写操作（改价、改库存、确认收款、发货）均需记录操作时间与操作人。</p>
+
+<h3>3.2 核心对象</h3>
+<table>
+  <tr><th style="width:16%">对象</th><th>关键字段</th><th style="width:30%">说明</th></tr>
+  <tr><td>商品</td><td>名称、主图（多图）、价格、库存、分类、上架状态、描述、规格项、销量（展示用）</td><td>单规格或「颜色/尺码」二维规格；不做多 SKU 独立定价 <span class="tbd-flag">[Assumption, TBD]</span></td></tr>
+  <tr><td>分类</td><td>名称、排序、是否显示</td><td>一级分类，不做多级树</td></tr>
+  <tr><td>收货地址</td><td>收货人、手机号、省市区、详细地址、是否默认</td><td>每人最多 20 条 <span class="tbd-flag">[Assumption, TBD]</span></td></tr>
+  <tr><td>订单</td><td>订单号、用户、商品快照、数量、应付金额、运费、状态、收货信息快照、备注、支付方式、付款凭证、物流公司、物流单号、各状态时间</td><td>商品信息必须快照，后续改价改描述不影响历史订单</td></tr>
+  <tr><td>付款凭证</td><td>图片、上传时间、审核结果</td><td>仅线下收款模式使用；在线支付接入后停用</td></tr>
+  <tr><td>用户</td><td>手机号、注册时间、最近登录、订单数、累计消费</td><td>不设会员等级</td></tr>
+</table>
+
+<h3>3.3 订单状态机</h3>
+<p>所有状态定义、可执行动作与责任方集中在此，功能章节只引用状态名，不重复定义。</p>
+<table>
+  <tr><th style="width:14%">状态</th><th style="width:22%">进入条件</th><th>用户可做</th><th>管理员可做</th><th style="width:22%">出口</th></tr>
+  <tr><td><strong>待付款</strong></td><td>提交订单成功，库存已占用</td><td>查看收款信息、上传付款凭证、取消订单、修改地址</td><td>取消订单、备注</td><td>付款后 → 待确认收款；取消/超时 → 已取消</td></tr>
+  <tr><td><strong>待确认收款</strong></td><td>用户上传付款凭证，或用户口头/备注声明已付款</td><td>补充或更换凭证、取消订单（需提示联系客服）</td><td>确认收款 → 待发货；驳回凭证 → 退回待付款并说明原因</td><td>确认 → 待发货；驳回 → 待付款；用户取消 → 已取消</td></tr>
+  <tr><td><strong>待发货</strong></td><td>管理员确认收款</td><td>修改地址（发货前）、申请取消（需管理员同意）</td><td>填物流单号并发货、同意取消并退款（线下）</td><td>发货 → 已发货；同意取消 → 已取消</td></tr>
+  <tr><td><strong>已发货</strong></td><td>管理员填写物流公司与单号</td><td>查看物流单号、确认收货</td><td>修改单号（限发货后 24 小时内 <span class="tbd-flag">[Assumption, TBD]</span>）</td><td>用户确认收货或超时自动 → 已完成</td></tr>
+  <tr><td><strong>已完成</strong></td><td>用户确认收货，或发货后 10 天自动完成 <span class="tbd-flag">[Assumption, TBD]</span></td><td>查看订单</td><td>查看订单</td><td>终态</td></tr>
+  <tr><td><strong>已取消</strong></td><td>用户取消、超时未付款、管理员取消</td><td>查看订单、重新下单</td><td>查看订单</td><td>终态；库存已释放</td></tr>
+</table>
+<div class="callout warn">
+  <div class="h">「已付款」不是独立状态</div>
+  <p>线下模式系统无法感知资金到账，因此不设「已付款」状态，避免用户误以为系统已核对。所有付款事实以管理员确认收款为准，页面文案统一为「待确认收款」而非「已付款」。</p>
+</div>
+<p>在线支付接入后的差异（预留，不在本期实现）：新增「支付中」瞬时状态，以支付回调作为「待发货」的唯一入口，取消与超时释放库存的规则不变。</p>
+
+<h2 id="s4"><span class="num">04</span>前台功能需求</h2>
+<p>前台为移动端优先的 H5，PC 端保证可浏览、可下单，不做单独的桌面版布局。以下每个模块描述「触发条件 → 处理规则 → 结果与状态变化 → 异常」。</p>
+
+<h3 id="s4-1">4.1 商品浏览 <span class="tag p0">P0</span></h3>
+<p><strong>目的</strong>：让用户在两次点击内看清「这是什么、多少钱、还有没有货」。</p>
+<h4>页面结构</h4>
+<table>
+  <tr><th style="width:20%">页面</th><th>内容与职责</th></tr>
+  <tr><td>首页 / 分类列表</td><td>顶部店名与客服入口；分类横向切换；商品卡片网格（主图、名称、价格、售罄标记）。分类下商品按管理员设定的排序展示，默认按上架时间倒序。</td></tr>
+  <tr><td>商品详情</td><td>图片轮播（最多 9 张）、名称、价格、库存提示、规格选择、数量选择、商品描述（图文）、底部固定「立即购买」按钮。下方展示「发货说明 / 客服」两条固定信息。</td></tr>
+</table>
+<h4>规则</h4>
+<ul>
+  <li><strong>列表仅展示已上架且有库存的商品</strong>。库存为 0 的商品默认不出现（见 5.1 的「售罄隐藏」开关）；若管理员关闭该开关，则以「已售罄」样式展示且不可购买。</li>
+  <li><strong>库存提示分级</strong>：库存 &gt; 10 显示「有货」；1–10 显示「仅剩 N 件」；0 显示「已售罄」。具体阈值属展示规则，可按需调整。</li>
+  <li><strong>价格展示为最终售价</strong>，不含运费；页面需在价格附近明示运费规则（包邮 / 固定运费 / 满额包邮）。</li>
+  <li><strong>数量上限</strong>：不超过当前库存，且单笔订单同一商品最多 99 件 <span class="tbd-flag">[Assumption, TBD]</span>。</li>
+</ul>
+<h4>异常与边界</h4>
+<ul>
+  <li>访问已下架商品的链接：显示「商品已下架」，提供「返回首页」按钮，不展示购买入口。</li>
+  <li>商品在用户停留期间被下架或售罄：点击「立即购买」时二次校验，提示「商品状态已变化」并刷新详情。</li>
+  <li>图片加载失败：显示占位图，不阻断购买。</li>
+  <li>分类为空：显示「暂无商品」，不显示空白页。</li>
+</ul>
+
+<h3 id="s4-2">4.2 立即购买 <span class="tag p0">P0</span></h3>
+<p><strong>目的</strong>：用最短路径替代购物车，同时避免用户重复填写信息。</p>
+<h4>流程</h4>
+<div class="flow">
+  <span class="step">选规格/数量</span><span class="arrow">→</span>
+  <span class="step on">点击「立即购买」</span><span class="arrow">→</span>
+  <span class="step">未登录则登录</span><span class="arrow">→</span>
+  <span class="step">确认订单页</span><span class="arrow">→</span>
+  <span class="step">提交订单</span>
+</div>
+<h4>规则</h4>
+<ul>
+  <li>「立即购买」不经过购物车，直接进入确认订单页；用户从详情页返回后，已选规格与数量需保留。</li>
+  <li>未登录用户点击购买时，先完成登录，登录成功后<strong>原路返回并保留商品与规格</strong>，不得跳回首页。</li>
+  <li>同一用户对同一商品存在「待付款」订单时，允许再次下单，不做拦截（单商户场景下重复下单风险低于拦截带来的摩擦）。</li>
+  <li>多规格商品的规格组合若对应不同库存，按所选规格校验库存 <span class="tbd-flag">[Assumption, TBD]</span>。</li>
+</ul>
+
+<h3 id="s4-3">4.3 确认订单与下单 <span class="tag p0">P0</span></h3>
+<p><strong>目的</strong>：在一屏内确认「买什么、寄给谁、付多少」，并把库存占住。</p>
+<h4>页面结构</h4>
+<ul>
+  <li><strong>收货信息区</strong>：默认地址卡片；无地址时显示「+ 新增收货地址」；点击可切换其他地址或编辑。</li>
+  <li><strong>商品区</strong>：商品图、名称、规格、单价 × 数量、小计。</li>
+  <li><strong>费用区</strong>：商品小计、运费、应付合计。运费规则由后台统一配置（见 5.1） <span class="tbd-flag">[Assumption, TBD]</span>。</li>
+  <li><strong>备注区</strong>：选填，最多 100 字。</li>
+  <li><strong>底部</strong>：应付金额 + 「提交订单」。</li>
+</ul>
+<h4>提交规则</h4>
+<ol>
+  <li>校验登录态、地址完整性（收货人、手机号、省市区、详细地址）、商品是否上架、所选规格库存是否充足。</li>
+  <li><strong>原子占用库存</strong>：库存充足则扣减可用库存并生成订单；不足则整单失败，不生成订单。并发下以「库存 ≥ 购买数量」为条件更新，禁止先读后写。</li>
+  <li>生成订单号（便于口头与备注核对）、订单快照（商品名、图、规格、单价、当时价格）、收货信息快照。</li>
+  <li>订单进入<strong>待付款</strong>，页面跳转到支付页，并展示付款截止时间。</li>
+</ol>
+<h4>金额与运费</h4>
+<table>
+  <tr><th style="width:24%">项</th><th>规则</th></tr>
+  <tr><td>商品小计</td><td>单价 × 数量，价格以下单时刻服务端价格为准</td></tr>
+  <tr><td>运费</td><td>后台统一配置：全店包邮 / 固定运费 / 满 N 元包邮；下单时计入快照，后续改规则不影响已有订单</td></tr>
+  <tr><td>应付金额</td><td>商品小计 + 运费；本期不做优惠抵扣</td></tr>
+  <tr><td>金额精度</td><td>以「分」为单位存储与计算，展示保留两位小数，禁止浮点累加</td></tr>
+</table>
+<h4>异常</h4>
+<ul>
+  <li>提交时库存不足：提示「库存不足，仅剩 N 件」，返回详情页并刷新库存，不生成订单。</li>
+  <li>地址缺失或手机号格式错误：就地提示，不清空已填内容。</li>
+  <li>重复点击提交：按钮在请求期间置灰，服务端以短期幂等键防重复建单。</li>
+  <li>支付页刷新或离开后返回：仍能从订单列表进入付款，订单不丢失。</li>
+</ul>
+
+<h3 id="s4-4">4.4 支付（线下收款过渡方案） <span class="tag p0">P0</span></h3>
+<p><strong>目的</strong>：在没有支付资质的前提下，让「付钱」这件事可核对、可追溯，而不是靠聊天截图。</p>
+<h4>支付页内容</h4>
+<ul>
+  <li>应付金额、订单号、剩余支付时间倒计时（默认 30 分钟 <span class="tbd-flag">[TBD]</span>）。</li>
+  <li>收款方式：收款二维码图片 + 收款账号文字（由后台配置，支持微信/支付宝各一张码）。</li>
+  <li>操作引导：<strong>「请转账时在备注中填写订单号后 6 位」</strong>，这是对账的关键。</li>
+  <li>「我已付款，上传凭证」：上传 1 张转账截图，提交后订单进入待确认收款。</li>
+  <li>「暂不付款，稍后支付」：返回订单列表，订单保持待付款直到超时。</li>
+</ul>
+<h4>规则</h4>
+<ul>
+  <li>上传凭证不是强制项，但页面需说明「上传后可加快发货」；未上传时用户也可在订单详情点击「我已付款」通知店主（订单同样进入待确认收款） <span class="tbd-flag">[Assumption, TBD]</span>。</li>
+  <li>管理员驳回凭证后，订单退回待付款，详情页展示驳回原因，倒计时按剩余时间继续。</li>
+  <li><strong>超时关单</strong>：超过支付截止时间未进入待确认收款，系统自动取消订单并释放库存；若用户在超时瞬间提交了凭证，以提交时间为准，不自动取消。</li>
+  <li>付款金额必须等于应付金额，不支持部分付款；金额不一致由管理员线下沟通处理，系统不做差额单。</li>
+</ul>
+<h4>对账要求（非页面需求，但必须实现）</h4>
+<p>后台订单列表需支持按订单号、手机号、下单时间检索；订单详情展示凭证大图与上传时间。这样店主在收到转账通知时，能用备注里的订单号后 6 位直接定位订单。</p>
+
+<h3 id="s4-5">4.5 订单查看 <span class="tag p0">P0</span></h3>
+<p><strong>目的</strong>：让用户不联系店主也能知道「我的货到哪了」。</p>
+<h4>页面结构</h4>
+<table>
+  <tr><th style="width:22%">页面</th><th>内容</th></tr>
+  <tr><td>订单列表</td><td>按状态分栏：全部 / 待付款 / 待发货 / 已发货 / 已完成。每项显示商品缩略、名称、数量、金额、状态、操作按钮。</td></tr>
+  <tr><td>订单详情</td><td>状态与进度时间轴、收货信息、商品明细、金额明细、订单号与下单时间、物流信息、备注、操作入口。</td></tr>
+</table>
+<h4>按状态的操作</h4>
+<table>
+  <tr><th style="width:22%">状态</th><th>可用操作</th></tr>
+  <tr><td>待付款</td><td>去支付 / 取消订单 / 修改地址</td></tr>
+  <tr><td>待确认收款</td><td>查看或更换凭证 / 取消订单（提示需与店主确认）/ 修改地址</td></tr>
+  <tr><td>待发货</td><td>修改地址 / 申请取消（提交后等待店主处理）</td></tr>
+  <tr><td>已发货</td><td>查看物流单号（可复制）/ 确认收货</td></tr>
+  <tr><td>已完成 / 已取消</td><td>查看详情 / 再次购买</td></tr>
+</table>
+<h4>规则与异常</h4>
+<ul>
+  <li>取消订单需二次确认；待付款与待确认收款状态下取消即时生效并释放库存；待发货状态取消为「申请」，不直接改变订单状态，需店主在后台操作。</li>
+  <li>修改地址仅允许在「发货前」，且只修改本次订单快照，不修改地址簿中的原地址（页面需给出勾选项「同时更新我的地址簿」）<span class="tbd-flag">[Assumption, TBD]</span>。</li>
+  <li>物流信息本期不接快递查询接口，只展示物流公司与单号，并提供复制与「去查询」跳转到对应快递官网/搜索页。</li>
+  <li>订单列表为空时展示引导文案与「去逛逛」按钮。</li>
+  <li>分页加载，每页 10 条，下拉刷新。</li>
+</ul>
+
+<h3 id="s4-6">4.6 账号与收货地址 <span class="tag p0">P0</span></h3>
+<h4>登录</h4>
+<ul>
+  <li>采用手机号 + 短信验证码登录，未注册手机号验证通过后自动注册 <span class="tbd-flag">[TBD：短信服务与费用]</span>。</li>
+  <li>登录态有效期 30 天，期间访问下单相关页面不重复要求登录。</li>
+  <li>未配置短信服务前的兜底：暂用「手机号 + 密码」或「手机号 + 固定验证码（仅测试环境）」，正式环境不得使用固定验证码 <span class="tbd-flag">[Assumption, TBD]</span>。</li>
+</ul>
+<h4>地址簿</h4>
+<ul>
+  <li>支持新增、编辑、删除、设为默认；首次下单时新增的地址自动设为默认。</li>
+  <li>字段：收货人（2–20 字）、手机号（11 位）、省/市/区（三级联动）、详细地址（5–100 字）。</li>
+  <li>删除默认地址后，自动将最近使用的一条设为默认；无地址时下单页引导新增。</li>
+  <li>每人最多保存 20 条，超出时提示删除。</li>
+</ul>
+
+<h2 id="s5"><span class="num">05</span>后台功能需求</h2>
+<p>后台使用者是店主本人，因此以「一屏能处理完、少跳转」为原则：订单列表承担主要日常工作，商品管理为低频操作，用户管理以查询为主。后台为 PC 优先的网页，不做移动端适配承诺。</p>
+
+<h3 id="s5-1">5.1 商品管理 <span class="tag p0">P0</span></h3>
+<p><strong>目的</strong>：让店主在不找人帮忙的情况下完成「上新、改价、改库存、下架」。</p>
+<h4>商品列表</h4>
+<ul>
+  <li>列表字段：主图、名称、分类、价格、库存、销量、上架状态、更新时间。</li>
+  <li>筛选：按分类、按上架状态、按名称关键字；默认按更新时间倒序。</li>
+  <li>行内快捷操作：上架/下架、编辑、删除（仅限从未产生订单的商品，见异常）。</li>
+</ul>
+<h4>新增/编辑商品</h4>
+<table>
+  <tr><th style="width:20%">字段</th><th style="width:12%">必填</th><th>规则</th></tr>
+  <tr><td>商品名称</td><td>是</td><td>2–60 字</td></tr>
+  <tr><td>商品分类</td><td>是</td><td>单选一级分类；分类为空时需先创建分类</td></tr>
+  <tr><td>主图</td><td>是</td><td>最多 9 张，首图为列表封面；单张 ≤ 5MB，支持 jpg/png/webp</td></tr>
+  <tr><td>售价</td><td>是</td><td>&gt; 0，最多两位小数，以分为单位存储</td></tr>
+  <tr><td>库存</td><td>是</td><td>整数 ≥ 0；保存即覆盖「当前可用库存」，不做出入库流水（本期）</td></tr>
+  <tr><td>规格</td><td>否</td><td>可选「无规格 / 单维（如颜色）/ 二维（颜色+尺码）」；本期各规格共用同一价格与总库存 <span class="tbd-flag">[Assumption, TBD]</span></td></tr>
+  <tr><td>商品描述</td><td>否</td><td>富文本或纯文本 + 图片，建议限制在 5000 字内</td></tr>
+  <tr><td>上架状态</td><td>是</td><td>上架 / 下架，默认下架，避免未编辑完即被看到</td></tr>
+  <tr><td>售罄处理</td><td>否</td><td>开关「售罄后自动隐藏」，默认开启</td></tr>
+</table>
+<h4>规则与异常</h4>
+<ul>
+  <li><strong>改价不影响历史订单</strong>：订单使用下单时快照，后台改价只影响新订单。</li>
+  <li><strong>库存按「下单即扣减」处理</strong>：保存库存时填写的是当前可售数量；若该商品存在未完成订单，列表提示「有 N 笔未完成订单」，避免店主误判重复备货。</li>
+  <li><strong>删除限制</strong>：产生过订单的商品不可删除，只能下架，保证历史订单可回溯。</li>
+  <li>下架商品不进入列表与详情（见 4.1 异常处理）。</li>
+  <li>图片上传失败需保留已填内容，不整页重置。</li>
+  <li>同店运费与收款码属于「店铺设置」，放在商品管理同级的一个设置页：包邮/固定运费/满额包邮、收款二维码（微信/支付宝）、客服联系方式。</li>
+</ul>
+
+<h3 id="s5-2">5.2 订单管理 <span class="tag p0">P0</span></h3>
+<p><strong>目的</strong>：用一屏完成「对账 → 确认收款 → 发货」的日常动作。</p>
+<h4>订单列表</h4>
+<ul>
+  <li>状态分栏：全部 / 待付款 / 待确认收款 / 待发货 / 已发货 / 已完成 / 已取消，各栏显示数量。</li>
+  <li>搜索：订单号（支持后 6 位模糊匹配）、收货人手机号、收货人姓名；时间范围筛选。</li>
+  <li>列表字段：订单号、下单时间、商品摘要、金额、状态、收货人、操作。</li>
+  <li>排序：默认下单时间倒序。</li>
+</ul>
+<h4>订单详情与可用动作</h4>
+<table>
+  <tr><th style="width:22%">动作</th><th style="width:20%">适用状态</th><th>规则</th></tr>
+  <tr><td>确认收款</td><td>待确认收款</td><td>需二次确认；记录确认时间与操作人；订单转待发货，库存已在下单时扣减，此处不再变动，仅累加销量</td></tr>
+  <tr><td>驳回凭证</td><td>待确认收款</td><td>必填原因（如「金额不符」「截图不清晰」），订单退回待付款，用户可见原因</td></tr>
+  <tr><td>发货</td><td>待发货</td><td>必填物流公司 + 物流单号；提交后订单转已发货并记录发货时间</td></tr>
+  <tr><td>修改物流单号</td><td>已发货</td><td>限发货后 24 小时内，避免用户已据此查询</td></tr>
+  <tr><td>取消订单</td><td>待付款 / 待确认收款 / 待发货</td><td>必填原因；待发货状态取消视为同意用户退款，需线下退款并记录备注</td></tr>
+  <tr><td>备注</td><td>全部</td><td>仅后台可见，用于记录沟通结果</td></tr>
+</table>
+<h4>异常与边界</h4>
+<ul>
+  <li>用户上传凭证后订单状态变化，需要店主主动刷新或列表自动刷新（建议 30 秒轮询）<span class="tbd-flag">[Assumption, TBD]</span>。</li>
+  <li>同一订单重复点击「确认收款」：幂等处理，不重复扣减库存或重复记录。</li>
+  <li>发货时物流单号格式不做强校验，仅限制长度 6–32 位。</li>
+  <li>待付款订单超时由系统自动取消，后台无需手动处理，但需可见取消原因「超时未付款」。</li>
+</ul>
+
+<h3 id="s5-3">5.3 用户管理 <span class="tag p0">P0</span></h3>
+<p><strong>目的</strong>：售后能找到人，异常订单能识别是不是熟客或异常账号。</p>
+<ul>
+  <li>列表字段：手机号（中间四位脱敏显示，可点击查看完整）、注册时间、最近登录时间、订单数、累计消费金额、最近下单时间。</li>
+  <li>筛选与搜索：按手机号精确搜索；按注册时间范围筛选；按「有订单 / 无订单」筛选。</li>
+  <li>用户详情：基本信息 + 该用户订单列表（跳转订单详情）+ 收货地址列表（只读，用于核对）。</li>
+  <li>不做：会员等级、积分、标签、群发消息、拉黑（如需禁止下单，本期用线下沟通解决）。</li>
+  <li>隐私：手机号默认脱敏，查看完整号码需点击并记录查看日志 <span class="tbd-flag">[Assumption, TBD]</span>。</li>
+</ul>
+
+<h2 id="s6"><span class="num">06</span>共性规则</h2>
+<p>以下规则被多个模块引用，只在此定义一次。功能章节出现冲突时，以本节为准。</p>
+<ol class="rule-list">
+  <li><b>R01 库存扣减：下单即扣，取消即还</b>
+    订单提交成功时立即扣减商品库存（库存 - 购买数量），取消订单或超时关单时整单返还。确认收款、发货不重复扣减。库存扣减必须以「库存 ≥ 购买数量」为条件原子执行，禁止先查询再写入。库存不会出现负数；扣减失败即整单失败，不生成订单。</li>
+  <li><b>R02 金额计算：整数分、服务端算</b>
+    所有金额以「分」为单位存储与运算，展示时格式化为两位小数。应付金额一律由服务端根据商品当前价格与运费规则计算，前端展示值仅作参考；下单与支付页金额不一致时以服务端为准。运费在下单时写入订单快照。</li>
+  <li><b>R03 订单快照：历史订单不受后续修改影响</b>
+    订单保存商品名称、主图、规格、单价、数量的副本，以及收货人、电话、地址的副本。后台改价、改描述、改库存、用户改地址簿，均不改变已生成订单的快照。用户修改订单地址时，只修改该订单快照。</li>
+  <li><b>R04 状态流转：只有一个入口</b>
+    订单状态只能通过 3.3 定义的动作迁移，禁止后台直接编辑状态字段。「待发货」的唯一入口是管理员确认收款；「已发货」的唯一入口是填写物流单号。任何状态变更记录时间与操作人。</li>
+  <li><b>R05 权限边界：用户只见自己</b>
+    用户端所有订单、地址查询均以登录用户为强制过滤条件，禁止通过修改订单号查看他人订单。后台所有页面需登录，会话超时 2 小时 <span class="tbd-flag">[Assumption, TBD]</span>；连续 5 次密码错误锁定 15 分钟。</li>
+  <li><b>R06 幂等与防重</b>
+    下单、上传凭证、确认收款、发货四类写操作需具备幂等性：重复提交不产生重复订单、重复凭证、重复状态迁移。用户端提交按钮在请求期间禁用。</li>
+  <li><b>R07 支付超时与关单</b>
+    待付款订单在支付截止时间（默认 30 分钟，可配置）后自动取消并释放库存，取消原因记为「超时未付款」。待确认收款状态不自动关单，需人工处理。</li>
+  <li><b>R08 退款边界：线下处理，系统只记录</b>
+    本期无在线退款能力。已收款订单需退款时，由店主线下转账，并在后台将订单取消或备注退款金额与时间。系统不计算退款金额、不做部分退款、不生成退款单。</li>
+  <li><b>R09 用户告知：三个必须出现的时点</b>
+    ①下单成功页明确付款方式、付款截止时间与「备注订单号」要求；②确认收款后告知预计发货时效 <span class="tbd-flag">[TBD]</span>；③发货后展示物流公司与单号。三个时点均需提供客服联系方式。</li>
+  <li><b>R10 图片与隐私</b>
+    付款凭证仅管理员与凭证上传者可见，不得出现在任何公开页面；用户手机号在后台默认脱敏，前台不展示他人任何信息。</li>
+</ol>
+
+<h2 id="s7"><span class="num">07</span>待确认事项</h2>
+<p>以下问题会实质影响流程或合规，需在开发前定稿；未定稿前按标注的默认值推进。</p>
+<table>
+  <tr><th style="width:22%">问题</th><th style="width:30%">为什么重要</th><th>当前默认</th></tr>
+  <tr><td>短信验证码服务是否可开通</td><td>决定登录方式与单条成本；未开通则需改用密码登录</td><td><span class="tbd-flag">[TBD]</span> 暂按手机号+验证码设计</td></tr>
+  <tr><td>域名与 ICP 备案、主体信息公示</td><td>国内公网访问与支付申请的前置条件；电商经营需公示营业执照等信息</td><td><span class="tbd-flag">[TBD]</span> 上线前补齐，页脚预留公示位</td></tr>
+  <tr><td>是否需要《用户协议》《隐私政策》</td><td>收集手机号与地址即涉及个人信息处理，需告知同意</td><td><span class="tbd-flag">[TBD]</span> 登录页需勾选同意，文本待法务确认</td></tr>
+  <tr><td>运费规则</td><td>决定下单页金额与用户是否弃单</td><td>默认全店包邮，后台可改为固定运费/满额包邮</td></tr>
+  <tr><td>多规格是否独立定价与独立库存</td><td>影响商品模型复杂度；若各规格价格不同，需要 SKU 级价格与库存</td><td>默认各规格共用价格与总库存</td></tr>
+  <tr><td>支付截止时间</td><td>过短用户来不及付款，过长占用库存</td><td>30 分钟</td></tr>
+  <tr><td>自动确认收货天数</td><td>决定订单何时进入「已完成」</td><td>发货后 10 天</td></tr>
+  <tr><td>付款凭证是否强制上传</td><td>强制会提高门槛但便于对账；不强制则依赖用户点「我已付款」</td><td>不强制，但提示上传可加快发货</td></tr>
+  <tr><td>预计发货时效</td><td>属于用户最关心的信息，需明确写入下单成功页</td><td><span class="tbd-flag">[TBD]</span> 建议 48 小时内</td></tr>
+  <tr><td>何时接入在线支付</td><td>决定「待确认收款」环节是否长期存在</td><td>首个版本之后，状态机已预留</td></tr>
+</table>
+
+<footer>
+  <p>本文档描述产品行为与业务规则，不含技术实现方案。文中 <span class="tbd-flag">[TBD]</span> 表示待业务确认，<span class="tbd-flag">[Assumption, TBD]</span> 表示当前按默认假设推进、可被推翻。评审通过后，功能范围以第 2 章为准，规则冲突以第 6 章为准。</p>
+</footer>
+</main>
+</div>
+<script>
+  document.querySelectorAll('main table').forEach(function (t) {
+    if (t.parentElement.classList.contains('tbl-wrap')) return;
+    var w = document.createElement('div');
+    w.className = 'tbl-wrap';
+    t.parentNode.insertBefore(w, t);
+    w.appendChild(t);
+  });
+</script>
+</body>
+</html>

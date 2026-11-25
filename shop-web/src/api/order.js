@@ -1,0 +1,41 @@
+import request from './request'
+
+// 提交订单（立即购买）
+export function createOrder(data) {
+  return request.post('/orders', data)
+}
+
+// 订单列表（分页）
+export function getOrders(params) {
+  return request.get('/orders', { params })
+}
+
+// 订单详情
+export function getOrder(orderNo) {
+  return request.get(`/orders/${orderNo}`)
+}
+
+// 取消订单
+export function cancelOrder(orderNo, data) {
+  return request.post(`/orders/${orderNo}/cancel`, data || {})
+}
+
+// 上传付款凭证
+export function uploadProof(orderNo, data) {
+  return request.post(`/orders/${orderNo}/proof`, data)
+}
+
+// 通知店主已付款
+export function notifyPaid(orderNo) {
+  return request.post(`/orders/${orderNo}/notify-paid`)
+}
+
+// 确认收货
+export function confirmOrder(orderNo) {
+  return request.post(`/orders/${orderNo}/confirm-receipt`)
+}
+
+// 修改订单收货地址
+export function updateOrderAddress(orderNo, data) {
+  return request.put(`/orders/${orderNo}/address`, data)
+}

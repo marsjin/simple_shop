@@ -1,0 +1,217 @@
+-- ============================================================
+-- 极简商城 MVP 数据库结构
+-- MySQL 8.0+ / utf8mb4
+-- 状态约定见 PRD 第 3.3 节：
+--   订单状态 0待付款 1待确认收款 2待发货 3已发货 4已完成 5已取消
+-- ============================================================
+
+CREATE DATABASE IF NOT EXISTS `simple_shop`
+  DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+USE `simple_shop`;
+
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS = 0;
+
+-- ------------------------------------------------------------
+-- 管理员（店主本人，本期不区分运营/客服）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `admins`;
+CREATE TABLE `admins` (
+  `id`          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `username`    VARCHAR(32)  NOT NULL COMMENT '登录名',
+  `password`    VARCHAR(100) NOT NULL COMMENT 'BCrypt 密文',
+  `name`        VARCHAR(32)  NOT NULL DEFAULT '' COMMENT '显示名',
+  `last_login_at` DATETIME   NULL COMMENT '最近登录时间',
+  `created_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_admin_username` (`username`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='管理员';
+
+-- ------------------------------------------------------------
+-- 用户（手机号即账号，不设会员等级）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `users`;
+CREATE TABLE `users` (
+  `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `phone`         VARCHAR(20) NOT NULL COMMENT '手机号，即登录账号',
+  `nickname`      VARCHAR(32) NOT NULL DEFAULT '' COMMENT '昵称，可空',
+  `status`        TINYINT     NOT NULL DEFAULT 1 COMMENT '1正常 0禁用',
+  `last_login_at` DATETIME    NULL,
+  `created_at`    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`    DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`       TINYINT     NOT NULL DEFAULT 0 COMMENT '逻辑删除',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_phone` (`phone`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用户';
+
+-- ------------------------------------------------------------
+-- 收货地址（每人最多 20 条，PRD 4.6）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `user_addresses`;
+CREATE TABLE `user_addresses` (
+  `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `user_id`       BIGINT UNSIGNED NOT NULL,
+  `receiver_name` VARCHAR(20)  NOT NULL COMMENT '收货人',
+  `receiver_phone` VARCHAR(20) NOT NULL COMMENT '收货手机号',
+  `province`      VARCHAR(32)  NOT NULL DEFAULT '',
+  `city`          VARCHAR(32)  NOT NULL DEFAULT '',
+  `district`      VARCHAR(32)  NOT NULL DEFAULT '',
+  `detail`        VARCHAR(120) NOT NULL COMMENT '详细地址',
+  `is_default`    TINYINT      NOT NULL DEFAULT 0 COMMENT '1默认',
+  `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`       TINYINT      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_addr_user` (`user_id`, `deleted`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='收货地址';
+
+-- ------------------------------------------------------------
+-- 分类（一级分类，不做多级树）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `categories`;
+CREATE TABLE `categories` (
+  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `name`       VARCHAR(32) NOT NULL,
+  `sort`       INT         NOT NULL DEFAULT 0 COMMENT '越小越靠前',
+  `status`     TINYINT     NOT NULL DEFAULT 1 COMMENT '1显示 0隐藏',
+  `created_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`    TINYINT     NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_category_sort` (`status`, `sort`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品分类';
+
+-- ------------------------------------------------------------
+-- 商品
+-- 规格：本期各规格共用同一价格与总库存（PRD 7 待确认项默认值）
+-- 库存：下单即扣减、取消/超时返还（共性规则 R01）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `products`;
+CREATE TABLE `products` (
+  `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `category_id`   BIGINT UNSIGNED NOT NULL,
+  `name`          VARCHAR(60)  NOT NULL,
+  `cover_image`   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '列表封面，取 images 首图',
+  `images`        TEXT         NULL COMMENT 'JSON 数组，最多 9 张',
+  `price`         DECIMAL(10,2) NOT NULL COMMENT '售价（元），计算用分',
+  `stock`         INT          NOT NULL DEFAULT 0 COMMENT '当前可售库存',
+  `sales`         INT          NOT NULL DEFAULT 0 COMMENT '累计销量（已确认收款）',
+  `description`   MEDIUMTEXT   NULL COMMENT '商品描述',
+  `spec_type`     TINYINT      NOT NULL DEFAULT 0 COMMENT '0无规格 1单维 2二维',
+  `spec_options`  VARCHAR(255) NOT NULL DEFAULT '' COMMENT '规格项，JSON 数组',
+  `status`        TINYINT      NOT NULL DEFAULT 0 COMMENT '0下架 1上架',
+  `sold_out_hidden` TINYINT    NOT NULL DEFAULT 1 COMMENT '1售罄后列表隐藏',
+  `sort`          INT          NOT NULL DEFAULT 0,
+  `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`       TINYINT      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_product_listing` (`status`, `deleted`, `sort`, `created_at`),
+  KEY `idx_product_category` (`category_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品';
+
+-- ------------------------------------------------------------
+-- 订单（收货信息为快照；金额单位元，服务端以分计算后落库）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `orders`;
+CREATE TABLE `orders` (
+  `id`               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_no`         VARCHAR(32)  NOT NULL COMMENT '订单号，可用于转账备注核对',
+  `user_id`          BIGINT UNSIGNED NOT NULL,
+  `status`           TINYINT      NOT NULL DEFAULT 0 COMMENT '0待付款 1待确认收款 2待发货 3已发货 4已完成 5已取消',
+  `goods_amount`     DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '商品小计',
+  `freight_amount`   DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '运费',
+  `pay_amount`       DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '应付合计',
+  `receiver_name`    VARCHAR(20)  NOT NULL,
+  `receiver_phone`   VARCHAR(20)  NOT NULL,
+  `receiver_province` VARCHAR(32) NOT NULL DEFAULT '',
+  `receiver_city`    VARCHAR(32)  NOT NULL DEFAULT '',
+  `receiver_district` VARCHAR(32) NOT NULL DEFAULT '',
+  `receiver_detail`  VARCHAR(120) NOT NULL,
+  `remark`           VARCHAR(100) NOT NULL DEFAULT '' COMMENT '用户备注',
+  `admin_remark`     VARCHAR(255) NOT NULL DEFAULT '' COMMENT '后台备注，仅店主可见',
+  `pay_method`       VARCHAR(16)  NOT NULL DEFAULT 'OFFLINE' COMMENT 'OFFLINE线下 / WECHAT / ALIPAY（预留）',
+  `proof_url`        VARCHAR(255) NOT NULL DEFAULT '' COMMENT '付款凭证图片',
+  `proof_uploaded_at` DATETIME    NULL,
+  `proof_reject_reason` VARCHAR(100) NOT NULL DEFAULT '',
+  `tracking_company` VARCHAR(32)  NOT NULL DEFAULT '',
+  `tracking_no`      VARCHAR(32)  NOT NULL DEFAULT '',
+  `pay_expire_at`    DATETIME     NOT NULL COMMENT '支付截止时间',
+  `paid_at`          DATETIME     NULL COMMENT '管理员确认收款时间',
+  `shipped_at`       DATETIME     NULL,
+  `completed_at`     DATETIME     NULL,
+  `cancelled_at`     DATETIME     NULL,
+  `cancel_reason`    VARCHAR(100) NOT NULL DEFAULT '',
+  `created_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `updated_at`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`          TINYINT      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_no` (`order_no`),
+  KEY `idx_order_user` (`user_id`, `status`, `created_at`),
+  KEY `idx_order_status` (`status`, `created_at`),
+  KEY `idx_order_phone` (`receiver_phone`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单';
+
+-- ------------------------------------------------------------
+-- 订单明细（商品快照）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `order_items`;
+CREATE TABLE `order_items` (
+  `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  `order_id`      BIGINT UNSIGNED NOT NULL,
+  `product_id`    BIGINT UNSIGNED NOT NULL,
+  `product_name`  VARCHAR(60)  NOT NULL COMMENT '下单时名称快照',
+  `product_image` VARCHAR(255) NOT NULL DEFAULT '' COMMENT '下单时主图快照',
+  `spec_text`     VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '规格快照，如 红色/L',
+  `price`         DECIMAL(10,2) NOT NULL COMMENT '下单时单价',
+  `quantity`      INT          NOT NULL,
+  `subtotal`      DECIMAL(10,2) NOT NULL COMMENT 'price * quantity',
+  `created_at`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_item_order` (`order_id`),
+  KEY `idx_item_product` (`product_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='订单明细';
+
+-- ------------------------------------------------------------
+-- 店铺设置（单行，id 固定为 1）
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `shop_settings`;
+CREATE TABLE `shop_settings` (
+  `id`                   TINYINT UNSIGNED NOT NULL DEFAULT 1,
+  `shop_name`            VARCHAR(64)  NOT NULL DEFAULT '极简商城',
+  `freight_type`         TINYINT      NOT NULL DEFAULT 0 COMMENT '0全店包邮 1固定运费 2满额包邮',
+  `freight_fixed`        DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '固定运费',
+  `freight_free_threshold` DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '满额包邮门槛',
+  `wechat_qr`            VARCHAR(255) NOT NULL DEFAULT '' COMMENT '微信收款码图片',
+  `alipay_qr`            VARCHAR(255) NOT NULL DEFAULT '' COMMENT '支付宝收款码图片',
+  `pay_account_text`     VARCHAR(255) NOT NULL DEFAULT '' COMMENT '收款账号文字说明',
+  `service_contact`      VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '客服联系方式',
+  `pay_timeout_minutes`  INT          NOT NULL DEFAULT 30 COMMENT '支付超时分钟数',
+  `auto_complete_days`   INT          NOT NULL DEFAULT 10 COMMENT '发货后自动确认收货天数',
+  `updated_at`           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='店铺设置';
+
+-- ============================================================
+-- 初始化数据
+-- 管理员账号由后端启动时创建（admin / admin123，BCrypt 加密），
+-- 避免在 SQL 中硬编码密文。
+-- ============================================================
+INSERT INTO `shop_settings`
+  (`id`, `shop_name`, `freight_type`, `freight_fixed`, `freight_free_threshold`,
+   `pay_account_text`, `service_contact`, `pay_timeout_minutes`, `auto_complete_days`)
+VALUES
+  (1, '极简商城', 0, 0.00, 0.00, '请转账时在备注中填写订单号后 6 位', '微信：simple_shop_kf', 30, 10);
+
+INSERT INTO `categories` (`id`, `name`, `sort`, `status`) VALUES
+  (2, '示例分类', 1, 1);
+
+INSERT INTO `products`
+  (`category_id`, `name`, `cover_image`, `images`, `price`, `stock`, `sales`,
+   `description`, `spec_type`, `spec_options`, `status`, `sold_out_hidden`, `sort`)
+VALUES
+  (2, '示例商品 · 标准款', '', '[]', 99.00, 100, 0,
+   '这是初始化示例商品，请在后台修改图片、价格与库存后再上架销售。', 0, '[]', 1, 1, 0);
+
+SET FOREIGN_KEY_CHECKS = 1;

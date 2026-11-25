@@ -1,0 +1,302 @@
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', Arial, sans-serif;
+  color: #303133;
+  background: #f4f6f9;
+  -webkit-font-smoothing: antialiased;
+}
+
+.page {
+  padding: 20px 24px 32px;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.page-head h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.filter-card {
+  margin-bottom: 16px;
+}
+
+.filter-card .el-card__body {
+  padding: 16px 20px 4px;
+}
+
+.filter-card .el-form-item {
+  margin-bottom: 12px;
+}
+
+.el-table th.el-table__cell {
+  background: #f5f7fa;
+  color: #303133;
+  font-weight: 600;
+}
+
+.pager {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+.cover {
+  width: 52px;
+  height: 52px;
+  border-radius: 4px;
+  display: block;
+}
+
+.cover-placeholder {
+  width: 52px;
+  height: 52px;
+  border-radius: 4px;
+  background: #e5e7eb;
+}
+
+.text-danger {
+  color: #f56c6c;
+  font-weight: 600;
+}
+
+.form-tip {
+  font-size: 12px;
+  color: #909399;
+  line-height: 1.7;
+}
+
+.detail-title {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.detail-block {
+  margin-bottom: 28px;
+}
+
+.order-status {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid;
+  border-radius: 4px;
+  font-size: 12px;
+}
+
+.order-status.s-0 {
+  color: #e6a23c;
+  background: #fdf6ec;
+  border-color: #f5dab1;
+}
+
+.order-status.s-1 {
+  color: #b8860b;
+  background: #fdf7e3;
+  border-color: #eed9a0;
+}
+
+.order-status.s-2 {
+  color: #409eff;
+  background: #ecf5ff;
+  border-color: #b3d8ff;
+}
+
+.order-status.s-3 {
+  color: #00a6a6;
+  background: #e6fffb;
+  border-color: #b5f5ec;
+}
+
+.order-status.s-4 {
+  color: #67c23a;
+  background: #f0f9eb;
+  border-color: #c2e7b0;
+}
+
+.order-status.s-5 {
+  color: #909399;
+  background: #f4f4f5;
+  border-color: #d3d4d6;
+}
+
+.goods-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.goods-cell .cover-placeholder {
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
+}
+
+.goods-cell .el-image {
+  width: 44px;
+  height: 44px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.goods-name {
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.goods-sub {
+  font-size: 12px;
+  color: #909399;
+}
+
+.spec-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.tab-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.tab-badge {
+  margin-left: 4px;
+  transform: translateY(-2px);
+}
+
+.tab-badge .el-badge__content {
+  border: none;
+}
+
+.proof-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+.proof-image {
+  width: 200px;
+  height: 200px;
+  border-radius: 6px;
+  border: 1px solid #ebeef5;
+  cursor: zoom-in;
+}
+
+.proof-empty {
+  width: 200px;
+  height: 120px;
+  border-radius: 6px;
+  background: #f2f3f5;
+  color: #909399;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.proof-meta {
+  font-size: 12px;
+  color: #909399;
+  line-height: 2;
+}
+
+.amount-line {
+  display: flex;
+  justify-content: flex-end;
+  gap: 40px;
+  font-size: 13px;
+  color: #606266;
+  line-height: 2;
+}
+
+.amount-line .amount-value {
+  width: 120px;
+  text-align: right;
+}
+
+.amount-total {
+  font-size: 16px;
+  font-weight: 600;
+  color: #f56c6c;
+}
+
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.drawer-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.single-upload .upload-box {
+  width: 120px;
+  height: 120px;
+  border: 1px dashed #dcdfe6;
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #909399;
+  font-size: 12px;
+  cursor: pointer;
+  background: #fafafa;
+}
+
+.single-upload .upload-box:hover {
+  border-color: #409eff;
+  color: #409eff;
+}
+
+.single-upload .preview-box {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid #ebeef5;
+}
+
+.single-upload .preview-box .el-image {
+  width: 120px;
+  height: 120px;
+}
+
+.single-upload .remove {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 24px;
+  line-height: 24px;
+  text-align: center;
+  font-size: 12px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+}

@@ -1,0 +1,43 @@
+# ===== Java / Maven =====
+target/
+backend/target/
+*.class
+*.jar
+*.war
+hs_err_pid*
+replay_pid*
+
+# ===== Node / 前端 =====
+node_modules/
+dist/
+shop-web/dist/
+admin-web/dist/
+coverage/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# ===== 环境变量与本地配置 =====
+.env
+.env.*
+!.env.example
+*.local
+application-local.yml
+
+# ===== 运行时上传文件 =====
+backend/uploads/
+
+# ===== IDE / 系统 / 工具生成物 =====
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.screenshots/
+.trae-html-share-packages/
+
+# ===== 证书与密钥 =====
+*.pem
+*.key
+*.p12
+*.jks
