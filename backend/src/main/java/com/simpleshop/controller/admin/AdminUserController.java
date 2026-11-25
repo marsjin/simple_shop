@@ -27,7 +27,7 @@ public class AdminUserController {
                                                         @RequestParam(required = false) String startTime,
                                                         @RequestParam(required = false) String endTime,
                                                         @RequestParam(defaultValue = "1") long page,
-                                                        @RequestParam(defaultValue = "10") long size) {
+                                                        @RequestParam(defaultValue = "20") long size) {
         String kw = (phone != null && !phone.isBlank()) ? phone : keyword;
         return Result.ok(adminUserService.list(kw, startTime, endTime, page, size));
     }

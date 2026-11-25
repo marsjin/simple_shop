@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { logPageView } from '@/api/log'
 
 const routes = [
   {
@@ -41,6 +42,12 @@ const routes = [
         name: 'settings',
         component: () => import('@/views/Settings.vue'),
         meta: { title: '店铺设置' }
+      },
+      {
+        path: 'access-logs',
+        name: 'accessLogs',
+        component: () => import('@/views/AccessLogs.vue'),
+        meta: { title: '访问日志' }
       }
     ]
   },
@@ -65,6 +72,13 @@ router.beforeEach((to) => {
 
 router.afterEach((to) => {
   document.title = to.meta.title ? `${to.meta.title} - 极简商城管理后台` : '极简商城管理后台'
+  if (to.path !== '/login') {
+    logPageView({
+      source: 'ADMIN',
+      path: to.fullPath,
+      title: to.meta.title || ''
+    }).catch(() => {})
+  }
 })
 
 export default router

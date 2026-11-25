@@ -155,7 +155,7 @@ public class OrderServiceImpl implements OrderService {
     @Override
     public PageResult<Map<String, Object>> list(Long userId, Integer status, long page, long size) {
         long current = Math.max(page, 1);
-        long pageSize = (size < 1 || size > 100) ? 10 : size;
+        long pageSize = (size < 1 || size > 100) ? 20 : size;
 
         Page<Order> result = orderMapper.selectPage(new Page<>(current, pageSize),
                 new LambdaQueryWrapper<Order>()

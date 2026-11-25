@@ -53,7 +53,7 @@ public class AdminOrderServiceImpl implements AdminOrderService {
     public PageResult<Map<String, Object>> list(Integer status, String keyword, String orderNo,
                                                 String startTime, String endTime, long page, long size) {
         long current = Math.max(page, 1);
-        long pageSize = (size < 1 || size > 100) ? 10 : size;
+        long pageSize = (size < 1 || size > 100) ? 20 : size;
         String kw = keyword == null ? "" : keyword.trim();
         String no = orderNo == null ? "" : orderNo.trim();
         LocalDateTime start = parseTime(startTime);

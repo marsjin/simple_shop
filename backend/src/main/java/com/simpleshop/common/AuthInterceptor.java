@@ -93,6 +93,9 @@ public class AuthInterceptor implements HandlerInterceptor {
         if ("GET".equals(method) && "/api/categories".equals(uri)) {
             return true;
         }
+        if ("POST".equals(method) && "/api/logs/page-view".equals(uri)) {
+            return true;
+        }
         return "GET".equals(method) && "/api/settings/public".equals(uri);
     }
 

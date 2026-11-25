@@ -1,64 +1,67 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useUserStore } from '@/stores/user'
+import { logPageView } from '@/api/log'
 
 const routes = [
   {
     path: '/',
     name: 'home',
     component: () => import('@/views/Home.vue'),
-    meta: { showTab: true }
+    meta: { showTab: true, title: '首页' }
   },
   {
     path: '/product/:id',
     name: 'product',
-    component: () => import('@/views/ProductDetail.vue')
+    component: () => import('@/views/ProductDetail.vue'),
+    meta: { title: '商品详情' }
   },
   {
     path: '/login',
     name: 'login',
-    component: () => import('@/views/Login.vue')
+    component: () => import('@/views/Login.vue'),
+    meta: { title: '登录' }
   },
   {
     path: '/checkout',
     name: 'checkout',
     component: () => import('@/views/Checkout.vue'),
-    meta: { auth: true }
+    meta: { auth: true, title: '确认订单' }
   },
   {
     path: '/pay/:orderNo',
     name: 'pay',
     component: () => import('@/views/Pay.vue'),
-    meta: { auth: true }
+    meta: { auth: true, title: '订单支付' }
   },
   {
     path: '/orders',
     name: 'orders',
     component: () => import('@/views/Orders.vue'),
-    meta: { auth: true, showTab: true }
+    meta: { auth: true, showTab: true, title: '我的订单' }
   },
   {
     path: '/order/:orderNo',
     name: 'orderDetail',
     component: () => import('@/views/OrderDetail.vue'),
-    meta: { auth: true }
+    meta: { auth: true, title: '订单详情' }
   },
   {
     path: '/addresses',
     name: 'addresses',
     component: () => import('@/views/Addresses.vue'),
-    meta: { auth: true }
+    meta: { auth: true, title: '收货地址' }
   },
   {
     path: '/address/edit/:id?',
     name: 'addressEdit',
     component: () => import('@/views/AddressEdit.vue'),
-    meta: { auth: true }
+    meta: { auth: true, title: '编辑地址' }
   },
   {
     path: '/me',
     name: 'me',
     component: () => import('@/views/Me.vue'),
-    meta: { auth: true, showTab: true }
+    meta: { auth: true, showTab: true, title: '我的' }
   },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
@@ -78,6 +81,14 @@ router.beforeEach((to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
   return true
+})
+
+router.afterEach((to) => {
+  logPageView({
+    source: 'FRONTEND',
+    path: to.fullPath,
+    title: to.meta.title || String(to.name || '')
+  }).catch(() => {})
 })
 
 export default router

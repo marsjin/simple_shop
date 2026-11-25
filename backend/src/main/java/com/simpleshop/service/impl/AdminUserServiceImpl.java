@@ -55,7 +55,7 @@ public class AdminUserServiceImpl implements AdminUserService {
     @Override
     public PageResult<Map<String, Object>> list(String keyword, String startTime, String endTime, long page, long size) {
         long current = Math.max(page, 1);
-        long pageSize = (size < 1 || size > 100) ? 10 : size;
+        long pageSize = (size < 1 || size > 100) ? 20 : size;
         String kw = keyword == null ? "" : keyword.trim();
         LocalDateTime start = parseTime(startTime);
         LocalDateTime end = parseTime(endTime);

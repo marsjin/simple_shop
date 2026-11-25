@@ -31,7 +31,7 @@ public class ProductQueryServiceImpl implements ProductQueryService {
     @Override
     public PageResult<Map<String, Object>> list(Long categoryId, long page, long size) {
         long current = Math.max(page, 1);
-        long pageSize = (size < 1 || size > 100) ? 10 : size;
+        long pageSize = (size < 1 || size > 100) ? 20 : size;
 
         LambdaQueryWrapper<Product> query = new LambdaQueryWrapper<Product>()
                 .eq(Product::getStatus, 1)

@@ -216,4 +216,24 @@ VALUES
   (2, '示例商品 · 标准款', '', '[]', 99.00, 100, 0,
    '这是初始化示例商品，请在后台修改图片、价格与库存后再上架销售。', 0, '[]', 1, 1, 0);
 
+-- ------------------------------------------------------------
+-- 页面访问日志
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `access_logs`;
+CREATE TABLE `access_logs` (
+  `id`          BIGINT       NOT NULL AUTO_INCREMENT,
+  `source`      VARCHAR(16)  NOT NULL COMMENT '来源：FRONTEND 前台 / ADMIN 后台',
+  `page_path`   VARCHAR(200) NOT NULL DEFAULT '' COMMENT '页面路径',
+  `page_title`  VARCHAR(100) NOT NULL DEFAULT '' COMMENT '页面标题',
+  `user_id`     BIGINT       NULL COMMENT '前台用户 ID',
+  `admin_id`    BIGINT       NULL COMMENT '后台管理员 ID',
+  `ip`          VARCHAR(64)  NOT NULL DEFAULT '',
+  `user_agent`  VARCHAR(500) NOT NULL DEFAULT '',
+  `referer`     VARCHAR(500) NOT NULL DEFAULT '',
+  `created_at`  DATETIME     NOT NULL COMMENT '访问时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_source_created` (`source`, `created_at`),
+  KEY `idx_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='页面访问日志';
+
 SET FOREIGN_KEY_CHECKS = 1;

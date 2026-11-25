@@ -38,6 +38,9 @@
         <el-table-column label="手机号" width="160">
           <template #default="{ row }">{{ maskPhone(row.phone) }}</template>
         </el-table-column>
+        <el-table-column label="昵称" width="120" show-overflow-tooltip>
+          <template #default="{ row }">{{ row.nickname || '-' }}</template>
+        </el-table-column>
         <el-table-column label="注册时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
         </el-table-column>
@@ -170,7 +173,7 @@ const query = reactive({
   phone: '',
   dateRange: [],
   page: 1,
-  size: 10
+  size: 20
 })
 
 const detailVisible = ref(false)

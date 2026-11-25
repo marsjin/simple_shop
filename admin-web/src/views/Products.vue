@@ -248,7 +248,7 @@ const query = reactive({
   categoryId: '',
   status: '',
   page: 1,
-  size: 10
+  size: 20
 })
 
 const drawerVisible = ref(false)

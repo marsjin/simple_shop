@@ -435,7 +435,7 @@ const query = reactive({
   receiver: '',
   dateRange: [],
   page: 1,
-  size: 10
+  size: 20
 })
 
 const detailVisible = ref(false)

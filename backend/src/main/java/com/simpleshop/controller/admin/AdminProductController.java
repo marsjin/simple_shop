@@ -31,7 +31,7 @@ public class AdminProductController {
                                                         @RequestParam(required = false) Integer status,
                                                         @RequestParam(required = false) Long categoryId,
                                                         @RequestParam(defaultValue = "1") long page,
-                                                        @RequestParam(defaultValue = "10") long size) {
+                                                        @RequestParam(defaultValue = "20") long size) {
         return Result.ok(adminProductService.list(keyword, status, categoryId, page, size));
     }
 

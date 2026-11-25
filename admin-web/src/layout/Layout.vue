@@ -30,6 +30,10 @@
           <el-icon><Setting /></el-icon>
           <span>店铺设置</span>
         </el-menu-item>
+        <el-menu-item index="/access-logs">
+          <el-icon><Document /></el-icon>
+          <span>访问日志</span>
+        </el-menu-item>
       </el-menu>
     </el-aside>
     <el-container>
@@ -50,7 +54,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Goods, Menu, Tickets, User, Setting } from '@element-plus/icons-vue'
+import { Goods, Menu, Tickets, User, Setting, Document } from '@element-plus/icons-vue'
 import { ElMessageBox } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 

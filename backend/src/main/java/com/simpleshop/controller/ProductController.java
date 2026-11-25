@@ -23,7 +23,7 @@ public class ProductController {
     @GetMapping("/api/products")
     public Result<PageResult<Map<String, Object>>> list(@RequestParam(required = false) Long categoryId,
                                                        @RequestParam(defaultValue = "1") long page,
-                                                       @RequestParam(defaultValue = "10") long size) {
+                                                       @RequestParam(defaultValue = "20") long size) {
         return Result.ok(productQueryService.list(categoryId, page, size));
     }
 

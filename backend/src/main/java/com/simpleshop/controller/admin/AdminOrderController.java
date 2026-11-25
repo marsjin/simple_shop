@@ -31,7 +31,7 @@ public class AdminOrderController {
                                                         @RequestParam(required = false) String startTime,
                                                         @RequestParam(required = false) String endTime,
                                                         @RequestParam(defaultValue = "1") long page,
-                                                        @RequestParam(defaultValue = "10") long size) {
+                                                        @RequestParam(defaultValue = "20") long size) {
         return Result.ok(adminOrderService.list(status, keyword, orderNo, startTime, endTime, page, size));
     }
 

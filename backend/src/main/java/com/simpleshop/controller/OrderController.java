@@ -38,7 +38,7 @@ public class OrderController {
     @GetMapping
     public Result<PageResult<Map<String, Object>>> list(@RequestParam(required = false) Integer status,
                                                         @RequestParam(defaultValue = "1") long page,
-                                                        @RequestParam(defaultValue = "10") long size) {
+                                                        @RequestParam(defaultValue = "20") long size) {
         return Result.ok(orderService.list(UserContext.userId(), status, page, size));
     }
 
