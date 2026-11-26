@@ -36,7 +36,7 @@
 |------|------|------|
 | ![商品管理](docs/screenshots/admin-products.jpg) | ![分类管理](docs/screenshots/admin-categories.jpg) | ![登录页](docs/screenshots/admin-login.jpg) |
 
-> 线上演示：https://shop.brandex.top · https://admin.shop.brandex.top（`shop` / `admin123`）
+> 线上演示：https://shop.brandex.top · https://admin.shop.brandex.top （`shop` / `admin123`）
 
 ## 技术栈
 
