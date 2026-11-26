@@ -48,11 +48,12 @@ services:
       JWT_SECRET: ${JWT_SECRET:?请在 .env 中设置 JWT_SECRET}
       UPLOAD_DIR: /app/uploads
       TZ: ${TZ:-Asia/Shanghai}
-      # ===== 生产部署时取消下两行注释，并在 .env 里设置 CORS_ALLOWED_ORIGINS =====
-      # CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      # ===== 生产部署时在 .env 里设置 CORS_ALLOWED_ORIGINS，此处自动读取 =====
       # .env 示例：CORS_ALLOWED_ORIGINS=https://shop.brandex.top,https://admin.shop.brandex.top
       # （Compose 插值 ${VAR:default} 的 default 不能含冒号，故此处不写默认值；
       #  Spring Boot application.yml 中有 localhost:5173,5174 的默认值供开发使用）
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE}
     volumes:
       # 上传图片持久化，重建后端容器后仍可访问
       - uploads:/app/uploads
