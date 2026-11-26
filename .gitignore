@@ -44,5 +44,7 @@ backend/uploads/
 *.jks
 
 # ===== 参赛备料（仅本地留存，不入库） =====
-#contest-materials/01-session-ids.md
+contest-materials/01-session-ids.md
+# 截图也不入库
+contest-materials/02-trae-screenshots/
 nginx
