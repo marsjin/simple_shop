@@ -1,0 +1,7 @@
+target/
+uploads/
+*.log
+.idea/
+*.iml
+# 本地配置含真实密码与 JWT 密钥，绝不能打进镜像
+src/main/resources/application-local.yml

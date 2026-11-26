@@ -116,6 +116,25 @@ CREATE TABLE `products` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品';
 
 -- ------------------------------------------------------------
+-- SKU / 库存 / 流水 / 购物车
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `product_sku`;
+CREATE TABLE `product_sku` (
+                               `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                               `product_id` BIGINT UNSIGNED NOT NULL,
+                               `spec_text`  VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '规格文本，单规格为空串',
+                               `price`      DECIMAL(10,2) NOT NULL COMMENT 'SKU 售价',
+                               `code`       VARCHAR(64)  NOT NULL DEFAULT '' COMMENT 'SKU 编码，可空',
+                               `status`     TINYINT      NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+                               `sort`       INT          NOT NULL DEFAULT 0,
+                               `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                               `updated_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                               PRIMARY KEY (`id`),
+                               UNIQUE KEY `uk_sku_product_spec` (`product_id`, `spec_text`),
+                               KEY `idx_sku_product` (`product_id`, `status`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品SKU';
+
+-- ------------------------------------------------------------
 -- 订单（收货信息为快照；金额单位元，服务端以分计算后落库）
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `orders`;
@@ -200,6 +219,139 @@ CREATE TABLE `shop_settings` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='店铺设置';
 
+
+
+
+DROP TABLE IF EXISTS `inventories`;
+CREATE TABLE `inventories` (
+                               `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                               `product_id`   BIGINT UNSIGNED NOT NULL,
+                               `sku_id`       BIGINT UNSIGNED NOT NULL,
+                               `stock`        INT NOT NULL DEFAULT 0 COMMENT '可售库存',
+                               `locked_stock` INT NOT NULL DEFAULT 0 COMMENT '锁定库存（预留）',
+                               `version`      INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
+                               `created_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                               `updated_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                               PRIMARY KEY (`id`),
+                               UNIQUE KEY `uk_inventory_sku` (`sku_id`),
+                               KEY `idx_inventory_product` (`product_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='SKU库存';
+
+DROP TABLE IF EXISTS `inventory_logs`;
+CREATE TABLE `inventory_logs` (
+                                  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                                  `product_id`   BIGINT UNSIGNED NOT NULL,
+                                  `sku_id`       BIGINT UNSIGNED NOT NULL,
+                                  `type`         TINYINT NOT NULL COMMENT '1期初 2入库 3下单扣减 4取消返还 5盘点调整 6后台修正',
+                                  `change_qty`   INT NOT NULL COMMENT '变动数量，扣减为负',
+                                  `before_stock` INT NOT NULL,
+                                  `after_stock`  INT NOT NULL,
+                                  `biz_type`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '业务类型 ORDER/MANUAL/INIT',
+                                  `biz_no`       VARCHAR(64) NOT NULL DEFAULT '' COMMENT '业务单号',
+                                  `operator`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '操作人',
+                                  `remark`       VARCHAR(200) NOT NULL DEFAULT '',
+                                  `created_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                                  PRIMARY KEY (`id`),
+                                  UNIQUE KEY `uk_inventory_log_biz` (`biz_type`, `biz_no`, `sku_id`, `type`),
+                                  KEY `idx_inventory_log_sku` (`sku_id`, `created_at`),
+                                  KEY `idx_inventory_log_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='库存流水';
+
+DROP TABLE IF EXISTS `cart_items`;
+CREATE TABLE `cart_items` (
+                              `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                              `user_id`    BIGINT UNSIGNED NOT NULL,
+                              `product_id` BIGINT UNSIGNED NOT NULL,
+                              `sku_id`     BIGINT UNSIGNED NOT NULL,
+                              `quantity`   INT NOT NULL DEFAULT 1,
+                              `checked`    TINYINT NOT NULL DEFAULT 1 COMMENT '1选中 0未选中',
+                              `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                              `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                              PRIMARY KEY (`id`),
+                              UNIQUE KEY `uk_cart_user_sku` (`user_id`, `sku_id`),
+                              KEY `idx_cart_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购物车';
+
+-- ------------------------------------------------------------
+-- 后台角色与菜单权限
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `roles`;
+CREATE TABLE `roles` (
+                         `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                         `name`       VARCHAR(32) NOT NULL,
+                         `code`       VARCHAR(32) NOT NULL COMMENT '角色编码，SUPER_ADMIN 为内置超管',
+                         `status`     TINYINT NOT NULL DEFAULT 1,
+                         `remark`     VARCHAR(200) NOT NULL DEFAULT '',
+                         `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                         `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                         `deleted`    TINYINT NOT NULL DEFAULT 0,
+                         PRIMARY KEY (`id`),
+                         UNIQUE KEY `uk_role_code` (`code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台角色';
+
+DROP TABLE IF EXISTS `menus`;
+CREATE TABLE `menus` (
+                         `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                         `parent_id`  BIGINT UNSIGNED NOT NULL DEFAULT 0,
+                         `name`       VARCHAR(32) NOT NULL,
+                         `type`       VARCHAR(16) NOT NULL DEFAULT 'MENU' COMMENT 'DIR/MENU/BUTTON',
+                         `path`       VARCHAR(100) NOT NULL DEFAULT '',
+                         `component`  VARCHAR(100) NOT NULL DEFAULT '',
+                         `permission` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '接口权限码',
+                         `icon`       VARCHAR(32) NOT NULL DEFAULT '',
+                         `sort`       INT NOT NULL DEFAULT 0,
+                         `status`     TINYINT NOT NULL DEFAULT 1,
+                         `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                         `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                         PRIMARY KEY (`id`),
+                         KEY `idx_menu_parent` (`parent_id`, `sort`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台菜单与权限点';
+
+DROP TABLE IF EXISTS `admin_roles`;
+CREATE TABLE `admin_roles` (
+                               `id`       BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                               `admin_id` BIGINT UNSIGNED NOT NULL,
+                               `role_id`  BIGINT UNSIGNED NOT NULL,
+                               PRIMARY KEY (`id`),
+                               UNIQUE KEY `uk_admin_role` (`admin_id`, `role_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='管理员角色';
+
+DROP TABLE IF EXISTS `role_menus`;
+CREATE TABLE `role_menus` (
+                              `id`      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+                              `role_id` BIGINT UNSIGNED NOT NULL,
+                              `menu_id` BIGINT UNSIGNED NOT NULL,
+                              PRIMARY KEY (`id`),
+                              UNIQUE KEY `uk_role_menu` (`role_id`, `menu_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色菜单权限';
+
+-- ------------------------------------------------------------
+-- 页面访问日志
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `access_logs`;
+CREATE TABLE `access_logs` (
+                               `id`              BIGINT       NOT NULL AUTO_INCREMENT,
+                               `source`          VARCHAR(16)  NOT NULL COMMENT '来源：FRONTEND 前台 / ADMIN 后台',
+                               `log_type`        VARCHAR(16)  NOT NULL DEFAULT 'PAGE' COMMENT '类型：PAGE 页面 / API 接口',
+                               `page_path`       VARCHAR(200) NOT NULL DEFAULT '' COMMENT '页面路径 / 接口路径',
+                               `page_title`      VARCHAR(100) NOT NULL DEFAULT '' COMMENT '页面标题 / 接口标题',
+                               `request_method`  VARCHAR(10)  NOT NULL DEFAULT '' COMMENT '接口请求方法',
+                               `request_params`  TEXT         NULL COMMENT '接口入参（查询参数 + 请求体）',
+                               `response_body`   MEDIUMTEXT   NULL COMMENT '接口出参（响应体）',
+                               `http_status`     INT          NULL COMMENT 'HTTP 状态码',
+                               `duration_ms`     INT          NULL COMMENT '接口耗时（毫秒）',
+                               `user_id`         BIGINT       NULL COMMENT '前台用户 ID',
+                               `admin_id`        BIGINT       NULL COMMENT '后台管理员 ID',
+                               `ip`              VARCHAR(64)  NOT NULL DEFAULT '',
+                               `user_agent`      VARCHAR(500) NOT NULL DEFAULT '',
+                               `referer`         VARCHAR(500) NOT NULL DEFAULT '',
+                               `created_at`      DATETIME     NOT NULL COMMENT '访问时间',
+                               PRIMARY KEY (`id`),
+                               KEY `idx_source_created` (`source`, `created_at`),
+                               KEY `idx_type_created` (`log_type`, `created_at`),
+                               KEY `idx_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='访问日志（页面 + 接口）';
+
 -- ============================================================
 -- 初始化数据
 -- 管理员账号由后端启动时创建（admin / admin123，BCrypt 加密），
@@ -251,153 +403,5 @@ INSERT INTO `menus` (`id`, `parent_id`, `name`, `type`, `path`, `component`, `pe
 INSERT INTO `role_menus` (`role_id`, `menu_id`)
 SELECT 1, `id` FROM `menus`;
 
--- ------------------------------------------------------------
--- SKU / 库存 / 流水 / 购物车
--- ------------------------------------------------------------
-DROP TABLE IF EXISTS `product_sku`;
-CREATE TABLE `product_sku` (
-  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `product_id` BIGINT UNSIGNED NOT NULL,
-  `spec_text`  VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '规格文本，单规格为空串',
-  `price`      DECIMAL(10,2) NOT NULL COMMENT 'SKU 售价',
-  `code`       VARCHAR(64)  NOT NULL DEFAULT '' COMMENT 'SKU 编码，可空',
-  `status`     TINYINT      NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
-  `sort`       INT          NOT NULL DEFAULT 0,
-  `created_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_sku_product_spec` (`product_id`, `spec_text`),
-  KEY `idx_sku_product` (`product_id`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='商品SKU';
-
-DROP TABLE IF EXISTS `inventories`;
-CREATE TABLE `inventories` (
-  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `product_id`   BIGINT UNSIGNED NOT NULL,
-  `sku_id`       BIGINT UNSIGNED NOT NULL,
-  `stock`        INT NOT NULL DEFAULT 0 COMMENT '可售库存',
-  `locked_stock` INT NOT NULL DEFAULT 0 COMMENT '锁定库存（预留）',
-  `version`      INT NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
-  `created_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_inventory_sku` (`sku_id`),
-  KEY `idx_inventory_product` (`product_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='SKU库存';
-
-DROP TABLE IF EXISTS `inventory_logs`;
-CREATE TABLE `inventory_logs` (
-  `id`           BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `product_id`   BIGINT UNSIGNED NOT NULL,
-  `sku_id`       BIGINT UNSIGNED NOT NULL,
-  `type`         TINYINT NOT NULL COMMENT '1期初 2入库 3下单扣减 4取消返还 5盘点调整 6后台修正',
-  `change_qty`   INT NOT NULL COMMENT '变动数量，扣减为负',
-  `before_stock` INT NOT NULL,
-  `after_stock`  INT NOT NULL,
-  `biz_type`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '业务类型 ORDER/MANUAL/INIT',
-  `biz_no`       VARCHAR(64) NOT NULL DEFAULT '' COMMENT '业务单号',
-  `operator`     VARCHAR(32) NOT NULL DEFAULT '' COMMENT '操作人',
-  `remark`       VARCHAR(200) NOT NULL DEFAULT '',
-  `created_at`   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_inventory_log_biz` (`biz_type`, `biz_no`, `sku_id`, `type`),
-  KEY `idx_inventory_log_sku` (`sku_id`, `created_at`),
-  KEY `idx_inventory_log_created` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='库存流水';
-
-DROP TABLE IF EXISTS `cart_items`;
-CREATE TABLE `cart_items` (
-  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `user_id`    BIGINT UNSIGNED NOT NULL,
-  `product_id` BIGINT UNSIGNED NOT NULL,
-  `sku_id`     BIGINT UNSIGNED NOT NULL,
-  `quantity`   INT NOT NULL DEFAULT 1,
-  `checked`    TINYINT NOT NULL DEFAULT 1 COMMENT '1选中 0未选中',
-  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_cart_user_sku` (`user_id`, `sku_id`),
-  KEY `idx_cart_user` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='购物车';
-
--- ------------------------------------------------------------
--- 后台角色与菜单权限
--- ------------------------------------------------------------
-DROP TABLE IF EXISTS `roles`;
-CREATE TABLE `roles` (
-  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `name`       VARCHAR(32) NOT NULL,
-  `code`       VARCHAR(32) NOT NULL COMMENT '角色编码，SUPER_ADMIN 为内置超管',
-  `status`     TINYINT NOT NULL DEFAULT 1,
-  `remark`     VARCHAR(200) NOT NULL DEFAULT '',
-  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  `deleted`    TINYINT NOT NULL DEFAULT 0,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_role_code` (`code`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台角色';
-
-DROP TABLE IF EXISTS `menus`;
-CREATE TABLE `menus` (
-  `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `parent_id`  BIGINT UNSIGNED NOT NULL DEFAULT 0,
-  `name`       VARCHAR(32) NOT NULL,
-  `type`       VARCHAR(16) NOT NULL DEFAULT 'MENU' COMMENT 'DIR/MENU/BUTTON',
-  `path`       VARCHAR(100) NOT NULL DEFAULT '',
-  `component`  VARCHAR(100) NOT NULL DEFAULT '',
-  `permission` VARCHAR(64) NOT NULL DEFAULT '' COMMENT '接口权限码',
-  `icon`       VARCHAR(32) NOT NULL DEFAULT '',
-  `sort`       INT NOT NULL DEFAULT 0,
-  `status`     TINYINT NOT NULL DEFAULT 1,
-  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`),
-  KEY `idx_menu_parent` (`parent_id`, `sort`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='后台菜单与权限点';
-
-DROP TABLE IF EXISTS `admin_roles`;
-CREATE TABLE `admin_roles` (
-  `id`       BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `admin_id` BIGINT UNSIGNED NOT NULL,
-  `role_id`  BIGINT UNSIGNED NOT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_admin_role` (`admin_id`, `role_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='管理员角色';
-
-DROP TABLE IF EXISTS `role_menus`;
-CREATE TABLE `role_menus` (
-  `id`      BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  `role_id` BIGINT UNSIGNED NOT NULL,
-  `menu_id` BIGINT UNSIGNED NOT NULL,
-  PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_role_menu` (`role_id`, `menu_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='角色菜单权限';
-
--- ------------------------------------------------------------
--- 页面访问日志
--- ------------------------------------------------------------
-DROP TABLE IF EXISTS `access_logs`;
-CREATE TABLE `access_logs` (
-  `id`              BIGINT       NOT NULL AUTO_INCREMENT,
-  `source`          VARCHAR(16)  NOT NULL COMMENT '来源：FRONTEND 前台 / ADMIN 后台',
-  `log_type`        VARCHAR(16)  NOT NULL DEFAULT 'PAGE' COMMENT '类型：PAGE 页面 / API 接口',
-  `page_path`       VARCHAR(200) NOT NULL DEFAULT '' COMMENT '页面路径 / 接口路径',
-  `page_title`      VARCHAR(100) NOT NULL DEFAULT '' COMMENT '页面标题 / 接口标题',
-  `request_method`  VARCHAR(10)  NOT NULL DEFAULT '' COMMENT '接口请求方法',
-  `request_params`  TEXT         NULL COMMENT '接口入参（查询参数 + 请求体）',
-  `response_body`   MEDIUMTEXT   NULL COMMENT '接口出参（响应体）',
-  `http_status`     INT          NULL COMMENT 'HTTP 状态码',
-  `duration_ms`     INT          NULL COMMENT '接口耗时（毫秒）',
-  `user_id`         BIGINT       NULL COMMENT '前台用户 ID',
-  `admin_id`        BIGINT       NULL COMMENT '后台管理员 ID',
-  `ip`              VARCHAR(64)  NOT NULL DEFAULT '',
-  `user_agent`      VARCHAR(500) NOT NULL DEFAULT '',
-  `referer`         VARCHAR(500) NOT NULL DEFAULT '',
-  `created_at`      DATETIME     NOT NULL COMMENT '访问时间',
-  PRIMARY KEY (`id`),
-  KEY `idx_source_created` (`source`, `created_at`),
-  KEY `idx_type_created` (`log_type`, `created_at`),
-  KEY `idx_created` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='访问日志（页面 + 接口）';
 
 SET FOREIGN_KEY_CHECKS = 1;

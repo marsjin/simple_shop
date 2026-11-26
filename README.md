@@ -26,6 +26,7 @@
 | 认证 | JWT（jjwt）、BCrypt |
 | 前台 | Vue 3、Vite、Vant |
 | 后台 | Vue 3、Vite、Element Plus |
+| 部署 | Docker Compose（MySQL + Nginx） |
 | CI | GitHub Actions |
 
 ## 目录结构
@@ -43,6 +44,8 @@ simple_shop/
 ├── admin-web/             # 管理后台
 ├── sql/                   # 建库、账号与演示数据脚本
 ├── docs/prd/              # PRD 文档（v1.0 / v1.1）
+├── docker-compose.yml     # 一键部署编排
+├── .env.example           # 部署环境变量模板
 └── .github/workflows/     # CI
 ```
 
@@ -102,6 +105,91 @@ npm ci --prefix shop-web && npm run dev --prefix shop-web
 
 # 管理后台（http://localhost:5174）
 npm ci --prefix admin-web && npm run dev --prefix admin-web
+```
+
+## Docker Compose 部署
+
+适合在服务器上一键拉起整套系统（MySQL + 后端 + 前台 + 后台），无需本机安装 JDK/Node。
+
+### 1. 准备环境变量
+
+```bash
+cp .env.example .env
+```
+
+至少修改 `.env` 中三项：
+
+| 变量 | 作用 |
+|---|---|
+| `MYSQL_ROOT_PASSWORD` | MySQL root 密码，仅容器初始化与运维使用 |
+| `DB_PASSWORD` | 业务账号密码，后端连接数据库使用 |
+| `JWT_SECRET` | 登录令牌签名密钥，至少 32 位；变更后所有已登录用户会失效 |
+
+### 2. 构建并启动
+
+```bash
+docker compose up -d --build
+docker compose ps
+```
+
+### 3. 访问
+
+| 服务 | 地址 |
+|---|---|
+| 商城前台 | http://localhost:18081 |
+| 管理后台 | http://localhost:18082（`admin` / `admin123`） |
+| 后端 API | http://127.0.0.1:18085/api（仅本机可访问） |
+| MySQL | 默认不暴露（如需排查，见下方端口规划） |
+
+端口规划（已避开服务器上 80/443/8080/3306/3000/3001/8888/18080/18083 等占用）：
+
+| 服务 | 宿主机端口 | 说明 |
+|---|---|---|
+| shop-web | 18081 | 商城前台入口 |
+| admin-web | 18082 | 管理后台入口 |
+| backend | 18085（仅 127.0.0.1） | 便于本机调试，不对外暴露 |
+| mysql | 不映射 | 仅 Compose 内部网络；需要客户端连接时改为 `127.0.0.1:13306` |
+
+均可通过 `.env` 中的 `SHOP_PORT`、`ADMIN_PORT`、`BACKEND_PORT` 调整。
+
+### 4. 常用运维命令
+
+```bash
+docker compose logs -f backend     # 查看后端日志
+docker compose restart backend     # 重启后端
+docker compose down                # 停止并删除容器（保留数据）
+docker compose down -v             # 连同数据卷一起删除（会清空数据库与上传文件）
+```
+
+### 配置说明
+
+**`docker-compose.yml`**
+- `mysql`：数据库容器。`MYSQL_DATABASE` / `MYSQL_USER` / `MYSQL_PASSWORD` 会在数据目录为空时自动创建业务库与账号；挂载 `sql/schema.sql` 到 `/docker-entrypoint-initdb.d/`，实现首次启动自动建表与最小示例数据。
+- `healthcheck`：用 `mysqladmin ping` 判断数据库就绪，`backend` 通过 `depends_on.condition: service_healthy` 等待其真正可用，避免启动时序导致的连接失败。
+- `backend`：`DB_URL` 使用服务名 `mysql` 而非 `localhost`；`DB_PASSWORD`、`JWT_SECRET` 由环境变量注入，仓库中不含真实凭据。
+- `volumes`：`mysql-data` 持久化数据库，`uploads` 持久化上传图片，重建容器不丢数据。
+- `restart: unless-stopped`：异常退出或服务器重启后自动拉起。
+
+**`backend/Dockerfile`**
+- 多阶段构建：`maven` 阶段编译打包，运行阶段只保留 JRE，镜像更小。
+- 先 `COPY pom.xml` 再下载依赖，利用层缓存减少重复构建时间。
+- 以非 root 用户 `app` 运行，降低容器安全风险。
+- `.dockerignore` 排除 `application-local.yml`，防止本地真实密码被打进镜像。
+
+**前端 Dockerfile + nginx.conf**
+- `node` 阶段 `npm ci && npm run build`，运行阶段用 Nginx 托管 `dist`。
+- `try_files $uri $uri/ /index.html`：单页应用刷新 `/cart` 等路由不会 404。
+- `location ^~ /api/` 与 `/uploads/` 反向代理到 `backend:8080`，因此前端无需改代码、也不存在跨域问题。
+- `gzip` 与静态资源长缓存降低带宽、提升加载速度。
+
+### 初始化与演示数据
+
+- 首次启动且 `mysql-data` 为空时，仅执行 `schema.sql`。
+- 如需演示数据，在容器启动后手动导入：
+
+```bash
+docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < sql/demo_data.sql
+docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < sql/demo_data_batch2.sql
 ```
 
 ## 默认账号
