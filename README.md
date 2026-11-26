@@ -36,7 +36,7 @@
 |------|------|------|
 | ![商品管理](docs/screenshots/admin-products.jpg) | ![分类管理](docs/screenshots/admin-categories.jpg) | ![登录页](docs/screenshots/admin-login.jpg) |
 
-> 线上演示：https://shop.brandex.top · https://admin.shop.brandex.top （`shop` / `admin123`）
+> 线上演示：https://shop.brandex.top · https://admin.shop.brandex.top （体验账号请联系作者获取）
 
 ## 技术栈
 
@@ -86,11 +86,13 @@ mysql -uroot -p < sql/schema.sql       # 建库建表 + 最小示例数据
 mysql -uroot -p < sql/create_user.sql  # 创建最小权限业务账号（先修改脚本里的密码占位符）
 ```
 
-可选：导入演示数据（会清空业务表，请勿用于有真实数据的库）
+可选：导入演示数据（会清空业务表，请勿用于有真实数据的库）。
+演示数据引用的商品图片已随仓库提供（`backend/uploads/demo/`），导入后即可正常显示。
 
 ```bash
 mysql -usimple_shop -p simple_shop < sql/demo_data.sql
 mysql -usimple_shop -p simple_shop < sql/demo_data_batch2.sql
+mysql -usimple_shop -p simple_shop < sql/demo_data_batch3.sql
 ```
 
 ### 3. 配置后端
@@ -210,7 +212,10 @@ docker compose down -v             # 连同数据卷一起删除（会清空数�
 ```bash
 docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < sql/demo_data.sql
 docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < sql/demo_data_batch2.sql
+docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$MYSQL_DATABASE"' < sql/demo_data_batch3.sql
 ```
+
+> demo 商品图片已打包进后端镜像（`/app/uploads/demo/`），无需额外拷贝。
 
 ## 默认账号
 

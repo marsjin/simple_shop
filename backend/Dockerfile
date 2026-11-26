@@ -18,6 +18,9 @@ RUN addgroup -S app && adduser -S app -G app \
 COPY --from=build /build/target/*.jar /app/app.jar
 RUN chown app:app /app/app.jar
 
+# demo 样例图随镜像打包：导入演示数据后，商品引用的 /uploads/demo/*.jpg 可正常访问
+COPY --chown=app:app uploads/demo /app/uploads/demo
+
 USER app
 EXPOSE 8080
 

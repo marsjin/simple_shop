@@ -1,5 +1,7 @@
 target/
-uploads/
+# 运行时上传的图片不进镜像，但 demo 样例图需要随镜像打包（保证演示数据图片可访问）
+uploads/*
+!uploads/demo/
 *.log
 .idea/
 *.iml
