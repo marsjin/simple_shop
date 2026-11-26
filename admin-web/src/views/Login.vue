@@ -30,7 +30,9 @@
           登 录
         </el-button>
       </el-form>
+      <!--
       <p class="login-tip">默认账号 admin / admin123</p>
+      -->
     </div>
   </div>
 </template>
