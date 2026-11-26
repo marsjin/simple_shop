@@ -42,3 +42,6 @@ backend/uploads/
 *.key
 *.p12
 *.jks
+
+# ===== 参赛备料（仅本地留存，不入库） =====
+contest-materials/01-session-ids.md

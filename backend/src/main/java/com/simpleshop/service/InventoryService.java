@@ -14,8 +14,6 @@ public interface InventoryService {
 
     void adjust(Long skuId, int changeQty, int type, String remark, String operator);
 
-    void syncProductStock(Long productId);
-
     PageResult<Map<String, Object>> ledger(String keyword, Boolean lowStock, long page, long size);
 
     PageResult<Map<String, Object>> logs(Long skuId, Integer type, String startTime, String endTime,

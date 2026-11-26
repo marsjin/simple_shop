@@ -54,18 +54,21 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         LambdaQueryWrapper<Product> query = new LambdaQueryWrapper<Product>()
                 .eq(Product::getStatus, 1)
                 .in(!categoryIds.isEmpty(), Product::getCategoryId, categoryIds)
-                .and(w -> w.eq(Product::getSoldOutHidden, 0).or().gt(Product::getTotalStock, 0))
+                .and(w -> w.eq(Product::getSoldOutHidden, 0).or()
+                        .apply("EXISTS (SELECT 1 FROM inventories i WHERE i.product_id = products.id AND i.stock > 0)"))
                 .orderByAsc(Product::getSort)
                 .orderByDesc(Product::getCreatedAt);
 
         Page<Product> result = productMapper.selectPage(new Page<>(current, pageSize), query);
-        List<Map<String, Object>> list = result.getRecords().stream().map(p -> {
+        List<Product> records = result.getRecords();
+        Map<Long, Integer> stockByProduct = stockByProduct(records.stream().map(Product::getId).toList());
+        List<Map<String, Object>> list = records.stream().map(p -> {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("id", p.getId());
             item.put("name", p.getName());
             item.put("coverImage", p.getCoverImage());
             item.put("price", p.getPrice());
-            item.put("stock", p.getTotalStock());
+            item.put("stock", stockByProduct.getOrDefault(p.getId(), 0));
             item.put("sales", p.getSales());
             return item;
         }).toList();
@@ -107,7 +110,7 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         data.put("coverImage", product.getCoverImage());
         data.put("images", JsonUtil.toStringList(product.getImages()));
         data.put("price", displayPrice);
-        data.put("stock", product.getTotalStock());
+        data.put("stock", stockMap.values().stream().mapToInt(Integer::intValue).sum());
         data.put("sales", product.getSales());
         data.put("description", product.getDescription() == null ? "" : product.getDescription());
         data.put("specType", product.getSpecType());
@@ -149,6 +152,17 @@ public class ProductQueryServiceImpl implements ProductQueryService {
         List<Category> tree = categoryMapper.selectList(new LambdaQueryWrapper<Category>()
                 .likeRight(Category::getPath, path));
         return tree.stream().map(Category::getId).collect(Collectors.toList());
+    }
+
+    private Map<Long, Integer> stockByProduct(List<Long> productIds) {
+        if (productIds.isEmpty()) {
+            return Map.of();
+        }
+        return inventoryMapper.selectList(new LambdaQueryWrapper<Inventory>()
+                        .in(Inventory::getProductId, productIds))
+                .stream()
+                .collect(Collectors.toMap(Inventory::getProductId,
+                        i -> i.getStock() == null ? 0 : i.getStock(), Integer::sum));
     }
 
     private Map<Long, Integer> stockMap(List<ProductSku> skus) {

@@ -109,7 +109,6 @@ public class AdminProductServiceImpl implements AdminProductService {
             product.setDescription("");
         }
         product.setSales(0);
-        product.setTotalStock(0);
         product.setPrice(BigDecimal.ZERO);
         LocalDateTime now = LocalDateTime.now();
         product.setCreatedAt(now);
@@ -255,9 +254,6 @@ public class AdminProductServiceImpl implements AdminProductService {
     private void refreshProductSummary(Long productId) {
         List<ProductSku> skus = productSkuMapper.selectList(new LambdaQueryWrapper<ProductSku>()
                 .eq(ProductSku::getProductId, productId));
-        List<Inventory> inventories = inventoryMapper.selectList(new LambdaQueryWrapper<Inventory>()
-                .eq(Inventory::getProductId, productId));
-        int total = inventories.stream().mapToInt(i -> i.getStock() == null ? 0 : i.getStock()).sum();
         BigDecimal minPrice = skus.stream()
                 .map(ProductSku::getPrice)
                 .filter(p -> p != null)
@@ -267,7 +263,6 @@ public class AdminProductServiceImpl implements AdminProductService {
         if (product == null) {
             return;
         }
-        product.setTotalStock(total);
         product.setPrice(minPrice);
         product.setUpdatedAt(LocalDateTime.now());
         productMapper.updateById(product);

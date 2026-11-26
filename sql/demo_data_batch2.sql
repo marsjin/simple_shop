@@ -12,29 +12,29 @@ DELETE FROM `inventory_logs` WHERE product_id BETWEEN 1011 AND 1099;
 DELETE FROM `products` WHERE id BETWEEN 1011 AND 1099;
 -- 分类树（含 2005/2006 及二、三级末级）统一由 demo_data.sql 维护，本批不再变动分类
 
-INSERT INTO `products` (`id`,`category_id`,`name`,`cover_image`,`images`,`price`,`total_stock`,`sales`,`description`,`spec_type`,`spec_options`,`status`,`sold_out_hidden`,`sort`,`created_at`) VALUES
-  (1011, 2202, '冷萃咖啡液 6 瓶装', '/uploads/demo/1011.jpg', '["/uploads/demo/1011.jpg"]', 99.00, 72, 54, '低温慢萃 16 小时，兑水或牛奶即可，冷藏可保存 14 天。
+INSERT INTO `products` (`id`,`category_id`,`name`,`cover_image`,`images`,`price`,`sales`,`description`,`spec_type`,`spec_options`,`status`,`sold_out_hidden`,`sort`,`created_at`) VALUES
+  (1011, 2202, '冷萃咖啡液 6 瓶装', '/uploads/demo/1011.jpg', '["/uploads/demo/1011.jpg"]', 99.00, 54, '低温慢萃 16 小时，兑水或牛奶即可，冷藏可保存 14 天。
 每瓶 30ml，建议兑 200ml 水或奶。
 开封后请冷藏并在 24 小时内饮用。', 1, '["无糖","微糖"]', 1, 1, 4, '2026-10-20 10:00:00'),
-  (1012, 2204, '手冲电子秤（带计时）', '/uploads/demo/1012.jpg', '["/uploads/demo/1012.jpg"]', 129.00, 29, 41, '0.1g 精度，自带计时与注水提醒，最大承重 3kg。
+  (1012, 2204, '手冲电子秤（带计时）', '/uploads/demo/1012.jpg', '["/uploads/demo/1012.jpg"]', 129.00, 41, '0.1g 精度，自带计时与注水提醒，最大承重 3kg。
 Type-C 充电，满电可用约 30 小时。
 硅胶垫可拆卸清洗，适合日常手冲。', 0, '[]', 1, 1, 5, '2026-10-21 10:00:00'),
-  (1013, 2214, '白牡丹白茶茶包礼盒', '/uploads/demo/1013.jpg', '["/uploads/demo/1013.jpg"]', 88.00, 64, 73, '福建福鼎白牡丹，独立三角茶包，冷泡热泡都合适。
+  (1013, 2214, '白牡丹白茶茶包礼盒', '/uploads/demo/1013.jpg', '["/uploads/demo/1013.jpg"]', 88.00, 73, '福建福鼎白牡丹，独立三角茶包，冷泡热泡都合适。
 礼盒装附冲泡说明卡，适合送人。
 建议 90℃ 水温冲泡 2 分钟，可续水 3 次。', 1, '["12 包","24 包"]', 1, 1, 1, '2026-10-22 10:00:00'),
-  (1014, 2215, '白瓷盖碗 150ml', '/uploads/demo/1014.jpg', '["/uploads/demo/1014.jpg"]', 139.00, 21, 35, '高温白瓷，碗沿外翻不烫手，出汤顺畅。
+  (1014, 2215, '白瓷盖碗 150ml', '/uploads/demo/1014.jpg', '["/uploads/demo/1014.jpg"]', 139.00, 35, '高温白瓷，碗沿外翻不烫手，出汤顺畅。
 容量 150ml，适合单人功夫茶。
 手工修坯，尺寸略有差异属正常。', 1, '["月白","青灰"]', 1, 1, 2, '2026-10-23 10:00:00'),
-  (1015, 2216, '冬日咖啡礼盒（豆+杯+卡）', '/uploads/demo/1015.jpg', '["/uploads/demo/1015.jpg"]', 168.00, 16, 29, '内含 250g 咖啡豆、陶瓷马克杯与手写贺卡，可直接送礼。
+  (1015, 2216, '冬日咖啡礼盒（豆+杯+卡）', '/uploads/demo/1015.jpg', '["/uploads/demo/1015.jpg"]', 168.00, 29, '内含 250g 咖啡豆、陶瓷马克杯与手写贺卡，可直接送礼。
 礼盒为可回收牛皮纸材质，附手提绳。
 可备注贺卡内容，未备注则默认空白。', 1, '["中度烘焙","深度烘焙"]', 1, 1, 1, '2026-10-24 10:00:00'),
-  (1016, 2207, '香薰扩香石套装', '/uploads/demo/1016.jpg', '["/uploads/demo/1016.jpg"]', 79.00, 83, 66, '天然石膏扩香石，滴入精油后可留香 3-5 天。
+  (1016, 2207, '香薰扩香石套装', '/uploads/demo/1016.jpg', '["/uploads/demo/1016.jpg"]', 79.00, 66, '天然石膏扩香石，滴入精油后可留香 3-5 天。
 套装含扩香石 2 枚与 10ml 精油 1 瓶。
 避免阳光直射，勿用水冲洗。', 1, '["雪松","白茶"]', 1, 1, 3, '2026-10-25 10:00:00'),
-  (1017, 2209, '折叠露营杯 300ml', '/uploads/demo/1017.jpg', '["/uploads/demo/1017.jpg"]', 59.00, 95, 112, '食品级硅胶折叠杯，收起后仅 3cm 高，适合露营与出差。
+  (1017, 2209, '折叠露营杯 300ml', '/uploads/demo/1017.jpg', '["/uploads/demo/1017.jpg"]', 59.00, 112, '食品级硅胶折叠杯，收起后仅 3cm 高，适合露营与出差。
 耐温 -20℃ 至 120℃，可装热水。
 附挂扣，可挂在背包外侧。', 1, '["沙色","军绿"]', 1, 1, 3, '2026-10-26 10:00:00'),
-  (1018, 2211, '牛皮纸手账本 A5', '/uploads/demo/1018.jpg', '["/uploads/demo/1018.jpg"]', 36.00, 150, 134, '100g 米白道林纸，180° 平摊不硌手，钢笔书写不洇墨。
+  (1018, 2211, '牛皮纸手账本 A5', '/uploads/demo/1018.jpg', '["/uploads/demo/1018.jpg"]', 36.00, 134, '100g 米白道林纸，180° 平摊不硌手，钢笔书写不洇墨。
 A5 尺寸 96 页，附书签带与松紧绑带。
 封皮为可回收牛皮纸，可自行贴纸装饰。', 1, '["方格","横线","空白"]', 1, 1, 4, '2026-10-27 10:00:00');
 
@@ -108,16 +108,8 @@ FROM `products` p
 WHERE NOT EXISTS (SELECT 1 FROM `product_sku` s WHERE s.`product_id` = p.`id`);
 
 INSERT INTO `inventories` (`product_id`, `sku_id`, `stock`)
-SELECT s.`product_id`, s.`id`,
-       CASE WHEN s.`sort` = m.`min_sort`
-            THEN p.`total_stock` - FLOOR(p.`total_stock` / c.`cnt`) * (c.`cnt` - 1)
-            ELSE FLOOR(p.`total_stock` / c.`cnt`) END
+SELECT s.`product_id`, s.`id`, 20
 FROM `product_sku` s
-JOIN `products` p ON p.`id` = s.`product_id`
-JOIN (SELECT `product_id`, MIN(`sort`) AS `min_sort` FROM `product_sku` GROUP BY `product_id`) m
-     ON m.`product_id` = s.`product_id`
-JOIN (SELECT `product_id`, COUNT(*) AS `cnt` FROM `product_sku` GROUP BY `product_id`) c
-     ON c.`product_id` = s.`product_id`
 WHERE s.`product_id` BETWEEN 1011 AND 1099
   AND NOT EXISTS (SELECT 1 FROM `inventories` i WHERE i.`sku_id` = s.`id`);
 
@@ -132,8 +124,7 @@ WHERE `product_id` BETWEEN 1011 AND 1099
   );
 
 UPDATE `products` p
-SET p.`total_stock` = (SELECT COALESCE(SUM(i.`stock`), 0) FROM `inventories` i WHERE i.`product_id` = p.`id`),
-    p.`price` = (SELECT MIN(s.`price`) FROM `product_sku` s WHERE s.`product_id` = p.`id`)
+SET p.`price` = (SELECT MIN(s.`price`) FROM `product_sku` s WHERE s.`product_id` = p.`id`)
 WHERE p.`id` BETWEEN 1011 AND 1099;
 
 UPDATE `order_items` oi

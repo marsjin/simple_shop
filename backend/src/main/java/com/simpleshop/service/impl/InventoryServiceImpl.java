@@ -1,7 +1,6 @@
 package com.simpleshop.service.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.simpleshop.common.BizException;
 import com.simpleshop.common.PageResult;
@@ -66,7 +65,6 @@ public class InventoryServiceImpl implements InventoryService {
         inventory.setUpdatedAt(LocalDateTime.now());
         inventoryMapper.insert(inventory);
         writeLog(productId, skuId, 1, stock, 0, stock, BIZ_INIT, "INIT-" + skuId, operator, remark);
-        syncProductStock(productId);
     }
 
     @Override
@@ -94,7 +92,6 @@ public class InventoryServiceImpl implements InventoryService {
         inventoryMapper.updateStock(skuId, after);
         writeLog(inventory.getProductId(), skuId, 3, -quantity, before, after,
                 BIZ_ORDER, orderNo, "SYSTEM", "下单扣减");
-        syncProductStock(inventory.getProductId());
     }
 
     @Override
@@ -120,7 +117,6 @@ public class InventoryServiceImpl implements InventoryService {
         inventoryMapper.updateStock(skuId, after);
         writeLog(inventory.getProductId(), skuId, 4, quantity, before, after,
                 BIZ_ORDER, orderNo, "SYSTEM", remark == null ? "取消订单返还" : remark);
-        syncProductStock(inventory.getProductId());
         return true;
     }
 
@@ -147,18 +143,6 @@ public class InventoryServiceImpl implements InventoryService {
                 + String.format("%04d", ThreadLocalRandom.current().nextInt(10_000));
         writeLog(inventory.getProductId(), skuId, type, changeQty, before, after,
                 BIZ_MANUAL, bizNo, operator, remark);
-        syncProductStock(inventory.getProductId());
-    }
-
-    @Override
-    public void syncProductStock(Long productId) {
-        List<Inventory> rows = inventoryMapper.selectList(new LambdaQueryWrapper<Inventory>()
-                .eq(Inventory::getProductId, productId));
-        int total = rows.stream().mapToInt(r -> r.getStock() == null ? 0 : r.getStock()).sum();
-        productMapper.update(null, new LambdaUpdateWrapper<Product>()
-                .eq(Product::getId, productId)
-                .set(Product::getTotalStock, total)
-                .set(Product::getUpdatedAt, LocalDateTime.now()));
     }
 
     @Override

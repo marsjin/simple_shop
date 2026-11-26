@@ -100,7 +100,6 @@ CREATE TABLE `products` (
   `cover_image`   VARCHAR(255) NOT NULL DEFAULT '' COMMENT '列表封面，取 images 首图',
   `images`        TEXT         NULL COMMENT 'JSON 数组，最多 9 张',
   `price`         DECIMAL(10,2) NOT NULL COMMENT '展示价（元），取最低 SKU 价',
-  `total_stock`   INT          NOT NULL DEFAULT 0 COMMENT 'SKU 库存汇总，仅供列表展示',
   `sales`         INT          NOT NULL DEFAULT 0 COMMENT '累计销量（已确认收款）',
   `description`   MEDIUMTEXT   NULL COMMENT '商品描述',
   `spec_type`     TINYINT      NOT NULL DEFAULT 0 COMMENT '0无规格 1单维 2二维',
@@ -216,17 +215,17 @@ INSERT INTO `categories` (`id`, `parent_id`, `level`, `path`, `name`, `sort`, `s
   (2, 0, 1, '/2/', '示例分类', 1, 1, 1);
 
 INSERT INTO `products`
-  (`category_id`, `name`, `cover_image`, `images`, `price`, `total_stock`, `sales`,
+  (`category_id`, `name`, `cover_image`, `images`, `price`, `sales`,
    `description`, `spec_type`, `spec_options`, `status`, `sold_out_hidden`, `sort`)
 VALUES
-  (2, '示例商品 · 标准款', '', '[]', 99.00, 100, 0,
+  (2, '示例商品 · 标准款', '', '[]', 99.00, 0,
    '这是初始化示例商品，请在后台修改图片、价格与库存后再上架销售。', 0, '[]', 1, 1, 0);
 
 INSERT INTO `product_sku` (`product_id`, `spec_text`, `price`, `status`, `sort`)
 SELECT `id`, '', `price`, 1, 0 FROM `products`;
 
 INSERT INTO `inventories` (`product_id`, `sku_id`, `stock`)
-SELECT p.`id`, s.`id`, p.`total_stock`
+SELECT p.`id`, s.`id`, 100
 FROM `products` p JOIN `product_sku` s ON s.`product_id` = p.`id`;
 
 INSERT INTO `inventory_logs`

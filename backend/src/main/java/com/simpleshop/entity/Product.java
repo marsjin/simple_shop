@@ -25,8 +25,6 @@ public class Product {
 
     private BigDecimal price;
 
-    private Integer totalStock;
-
     private Integer sales;
 
     private String description;
