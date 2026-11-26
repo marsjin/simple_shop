@@ -1,0 +1,10 @@
+# 本地开发配置：覆盖 application.yml 中的默认值
+# 该文件已被 .gitignore 忽略，不会提交到仓库
+# 生效方式：默认激活 local（application.yml 中 spring.profiles.active）
+# 或显式指定 SPRING_PROFILES_ACTIVE=local
+spring:
+  datasource:
+    username: simple_shop
+
+upload:
+  dir: ./uploads
