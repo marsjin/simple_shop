@@ -237,16 +237,17 @@ FROM `inventories`;
 INSERT INTO `roles` (`id`, `name`, `code`, `status`, `remark`) VALUES
   (1, '超级管理员', 'SUPER_ADMIN', 1, '内置角色，拥有全部权限，不可删除');
 
-INSERT INTO `menus` (`id`, `parent_id`, `name`, `type`, `path`, `component`, `permission`, `sort`, `status`) VALUES
-  (1, 0, '商品管理', 'MENU', '/products', 'Products', 'product', 1, 1),
-  (2, 0, '分类管理', 'MENU', '/categories', 'Categories', 'category', 2, 1),
-  (3, 0, '订单管理', 'MENU', '/orders', 'Orders', 'order', 3, 1),
-  (4, 0, '用户管理', 'MENU', '/users', 'Users', 'user', 4, 1),
-  (5, 0, '库存管理', 'MENU', '/inventories', 'Inventories', 'inventory', 5, 1),
-  (6, 0, '店铺设置', 'MENU', '/settings', 'Settings', 'setting', 6, 1),
-  (7, 0, '访问日志', 'MENU', '/access-logs', 'AccessLogs', 'log', 7, 1),
-  (8, 0, '账号管理', 'MENU', '/admins', 'Admins', 'admin', 8, 1),
-  (9, 0, '角色权限', 'MENU', '/roles', 'Roles', 'role', 9, 1);
+INSERT INTO `menus` (`id`, `parent_id`, `name`, `type`, `path`, `component`, `permission`, `icon`, `sort`, `status`) VALUES
+  (1, 0, '商品管理', 'MENU', '/products', 'Products', 'product', 'Goods', 1, 1),
+  (2, 0, '分类管理', 'MENU', '/categories', 'Categories', 'category', 'Menu', 2, 1),
+  (3, 0, '订单管理', 'MENU', '/orders', 'Orders', 'order', 'Tickets', 3, 1),
+  (4, 0, '用户管理', 'MENU', '/users', 'Users', 'user', 'User', 4, 1),
+  (5, 0, '库存管理', 'MENU', '/inventories', 'Inventories', 'inventory', 'Box', 5, 1),
+  (6, 0, '店铺设置', 'MENU', '/settings', 'Settings', 'setting', 'Setting', 6, 1),
+  (7, 0, '访问日志', 'MENU', '/access-logs', 'AccessLogs', 'log', 'Document', 7, 1),
+  (8, 0, '账号管理', 'MENU', '/admins', 'Admins', 'admin', 'Avatar', 8, 1),
+  (9, 0, '角色权限', 'MENU', '/roles', 'Roles', 'role', 'Key', 9, 1),
+  (10, 0, '菜单维护', 'MENU', '/menus', 'Menus', 'role', 'Operation', 10, 1);
 
 INSERT INTO `role_menus` (`role_id`, `menu_id`)
 SELECT 1, `id` FROM `menus`;

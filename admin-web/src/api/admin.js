@@ -35,3 +35,19 @@ export function deleteRole(id) {
 export function listMenus() {
   return request.get('/admin/menus')
 }
+
+export function getMyMenus() {
+  return request.get('/admin/me/menus')
+}
+
+export function createMenu(data) {
+  return request.post('/admin/menus', data)
+}
+
+export function updateMenu(id, data) {
+  return request.put(`/admin/menus/${id}`, data)
+}
+
+export function deleteMenu(id) {
+  return request.delete(`/admin/menus/${id}`)
+}

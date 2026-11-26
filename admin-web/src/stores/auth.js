@@ -34,6 +34,11 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.setItem('admin_super', superAdmin.value ? '1' : '0')
   }
 
+  function setMenus(list) {
+    menus.value = Array.isArray(list) ? list : []
+    localStorage.setItem('admin_menus', JSON.stringify(menus.value))
+  }
+
   function hasPermission(code) {
     return superAdmin.value || permissions.value.includes(code)
   }
@@ -51,5 +56,5 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('admin_super')
   }
 
-  return { token, admin, permissions, menus, superAdmin, setAuth, hasPermission, logout }
+  return { token, admin, permissions, menus, superAdmin, setAuth, setMenus, hasPermission, logout }
 })

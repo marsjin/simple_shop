@@ -64,7 +64,8 @@ body {
 .van-nav-bar--fixed,
 .bottom-bar,
 .settle-bar,
-.submit-bar {
+.submit-bar,
+.action-bar {
   left: 50% !important;
   transform: translateX(-50%);
   width: 100%;

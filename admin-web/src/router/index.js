@@ -56,6 +56,12 @@ const routes = [
         meta: { title: '角色权限' }
       },
       {
+        path: 'menus',
+        name: 'menus',
+        component: () => import('@/views/Menus.vue'),
+        meta: { title: '菜单维护' }
+      },
+      {
         path: 'settings',
         name: 'settings',
         component: () => import('@/views/Settings.vue'),

@@ -53,6 +53,7 @@ import {
   Goods,
   Key,
   Menu,
+  Operation,
   Setting,
   Tickets,
   User
@@ -76,6 +77,20 @@ const iconMap = {
   role: Key
 }
 
+// 菜单表中的 icon 字段（Element Plus 图标名）→ 组件
+const iconByName = {
+  Goods,
+  Menu,
+  Tickets,
+  User,
+  Box,
+  Setting,
+  Document,
+  Avatar,
+  Key,
+  Operation
+}
+
 const fallbackMenus = [
   { id: 'product', name: '商品管理', path: '/products', permission: 'product' },
   { id: 'category', name: '分类管理', path: '/categories', permission: 'category' },
@@ -85,7 +100,8 @@ const fallbackMenus = [
   { id: 'setting', name: '店铺设置', path: '/settings', permission: 'setting' },
   { id: 'log', name: '访问日志', path: '/access-logs', permission: 'log' },
   { id: 'admin', name: '账号管理', path: '/admins', permission: 'admin' },
-  { id: 'role', name: '角色权限', path: '/roles', permission: 'role' }
+  { id: 'role', name: '角色权限', path: '/roles', permission: 'role' },
+  { id: 'menu', name: '菜单维护', path: '/menus', permission: 'role' }
 ]
 
 const menus = computed(() => (authStore.menus.length ? authStore.menus : fallbackMenus))
@@ -97,6 +113,9 @@ const adminName = computed(() => {
 })
 
 function iconOf(item) {
+  if (item.icon && iconByName[item.icon]) {
+    return iconByName[item.icon]
+  }
   return iconMap[item.permission] || Menu
 }
 
