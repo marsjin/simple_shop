@@ -130,6 +130,35 @@ public class AdminUserServiceImpl implements AdminUserService {
         return data;
     }
 
+    @Override
+    public void update(Long id, String nickname, Integer status) {
+        User user = id == null ? null : userMapper.selectById(id);
+        if (user == null) {
+            throw new BizException("用户不存在");
+        }
+        boolean changed = false;
+        if (StringUtils.hasText(nickname)) {
+            String trimmed = nickname.trim();
+            if (trimmed.length() > 32) {
+                throw new BizException("昵称不能超过 32 个字符");
+            }
+            user.setNickname(trimmed);
+            changed = true;
+        }
+        if (status != null) {
+            if (status != 0 && status != 1) {
+                throw new BizException("状态值非法");
+            }
+            user.setStatus(status);
+            changed = true;
+        }
+        if (!changed) {
+            return;
+        }
+        user.setUpdatedAt(LocalDateTime.now());
+        userMapper.updateById(user);
+    }
+
     private Map<Long, Map<String, Object>> statByUserIds(List<Long> userIds) {
         Map<Long, Map<String, Object>> statMap = new HashMap<>();
         if (userIds == null || userIds.isEmpty()) {

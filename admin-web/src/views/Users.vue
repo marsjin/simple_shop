@@ -38,8 +38,15 @@
         <el-table-column label="手机号" width="160">
           <template #default="{ row }">{{ maskPhone(row.phone) }}</template>
         </el-table-column>
-        <el-table-column label="昵称" width="120" show-overflow-tooltip>
+        <el-table-column label="昵称" width="140" show-overflow-tooltip>
           <template #default="{ row }">{{ row.nickname || '-' }}</template>
+        </el-table-column>
+        <el-table-column label="状态" width="90">
+          <template #default="{ row }">
+            <el-tag :type="Number(row.status) === 1 ? 'success' : 'danger'" size="small">
+              {{ Number(row.status) === 1 ? '正常' : '禁用' }}
+            </el-tag>
+          </template>
         </el-table-column>
         <el-table-column label="注册时间" width="160">
           <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
@@ -47,17 +54,15 @@
         <el-table-column label="最近登录" width="160">
           <template #default="{ row }">{{ formatDateTime(row.lastLoginAt) }}</template>
         </el-table-column>
-        <el-table-column label="订单数" width="100">
+        <el-table-column label="订单数" width="90">
           <template #default="{ row }">{{ userOrderCount(row) }}</template>
         </el-table-column>
-        <el-table-column label="累计消费" width="120">
+        <el-table-column label="累计消费" width="110">
           <template #default="{ row }">{{ formatMoney(userTotalAmount(row)) }}</template>
         </el-table-column>
-        <el-table-column label="最近下单" width="160">
-          <template #default="{ row }">{{ formatDateTime(lastOrderTime(row)) }}</template>
-        </el-table-column>
-        <el-table-column label="操作" width="100" fixed="right">
+        <el-table-column label="操作" width="140" fixed="right">
           <template #default="{ row }">
+            <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
             <el-button link type="primary" @click="openDetail(row)">详情</el-button>
           </template>
         </el-table-column>
@@ -75,6 +80,34 @@
         />
       </div>
     </el-card>
+
+    <el-drawer v-model="editVisible" title="编辑用户" size="460px">
+      <div v-loading="editLoading">
+        <el-form :model="editForm" label-width="80px">
+          <el-form-item label="手机号">
+            <span>{{ maskPhone(editForm.phone) }}</span>
+            <div class="form-tip">手机号为登录账号，不可修改</div>
+          </el-form-item>
+          <el-form-item label="昵称">
+            <el-input v-model="editForm.nickname" placeholder="请输入昵称" maxlength="32" show-word-limit />
+          </el-form-item>
+          <el-form-item label="状态">
+            <el-switch
+              v-model="editForm.statusFlag"
+              active-text="正常"
+              inactive-text="禁用"
+              :active-value="1"
+              :inactive-value="0"
+            />
+            <div class="form-tip">禁用后该账号无法在前台登录</div>
+          </el-form-item>
+        </el-form>
+      </div>
+      <template #footer>
+        <el-button @click="editVisible = false">取消</el-button>
+        <el-button type="primary" :loading="saving" @click="handleSaveEdit">保存</el-button>
+      </template>
+    </el-drawer>
 
     <el-drawer v-model="detailVisible" title="用户详情" size="680px">
       <div v-loading="detailLoading" class="user-detail">
@@ -159,7 +192,8 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { getUserDetail, listUsers } from '@/api/user'
+import { ElMessage } from 'element-plus'
+import { getUserDetail, listUsers, updateUser } from '@/api/user'
 import { formatDateTime, formatMoney, maskPhone } from '@/utils/format'
 import { statusClass, statusLabel } from '@/utils/orderStatus'
 
@@ -180,6 +214,16 @@ const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref(null)
 const showFullPhone = ref(false)
+
+const editVisible = ref(false)
+const editLoading = ref(false)
+const saving = ref(false)
+const editForm = reactive({
+  id: null,
+  phone: '',
+  nickname: '',
+  statusFlag: 1
+})
 
 function userOrderCount(row) {
   return Number(row.orderCount ?? row.orderNum ?? row.orders ?? 0)
@@ -245,6 +289,31 @@ function normalizeDetail(data) {
   }
 }
 
+async function openEdit(row) {
+  editForm.id = row.id
+  editForm.phone = row.phone
+  editForm.nickname = row.nickname || ''
+  editForm.statusFlag = Number(row.status ?? 1)
+  editVisible.value = true
+}
+
+async function handleSaveEdit() {
+  saving.value = true
+  try {
+    await updateUser(editForm.id, {
+      nickname: editForm.nickname || null,
+      status: editForm.statusFlag
+    })
+    ElMessage.success('保存成功')
+    editVisible.value = false
+    fetchList()
+  } catch (e) {
+    // request 拦截器已提示
+  } finally {
+    saving.value = false
+  }
+}
+
 async function openDetail(row) {
   detailVisible.value = true
   detailLoading.value = true
@@ -271,5 +340,11 @@ onMounted(fetchList)
 <style scoped>
 .user-detail {
   min-height: 200px;
+}
+.form-tip {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
+  line-height: 1.4;
 }
 </style>

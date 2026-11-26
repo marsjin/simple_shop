@@ -5,6 +5,8 @@ import com.simpleshop.common.Result;
 import com.simpleshop.service.AdminUserService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,5 +37,21 @@ public class AdminUserController {
     @GetMapping("/{id}")
     public Result<Map<String, Object>> detail(@PathVariable Long id) {
         return Result.ok(adminUserService.detail(id));
+    }
+
+    /**
+     * 编辑用户：支持 nickname 和 status 字段，null 表示不修改
+     */
+    @PutMapping("/{id}")
+    public Result<Void> update(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        String nickname = body.get("nickname") == null
+                ? null : String.valueOf(body.get("nickname"));
+        Integer status = null;
+        Object statusObj = body.get("status");
+        if (statusObj != null) {
+            status = ((Number) statusObj).intValue();
+        }
+        adminUserService.update(id, nickname, status);
+        return Result.ok();
     }
 }

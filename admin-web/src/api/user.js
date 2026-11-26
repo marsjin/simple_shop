@@ -7,3 +7,7 @@ export function listUsers(params) {
 export function getUserDetail(id) {
   return request.get(`/admin/users/${id}`)
 }
+
+export function updateUser(id, data) {
+  return request.put(`/admin/users/${id}`, data)
+}

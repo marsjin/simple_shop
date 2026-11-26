@@ -386,7 +386,8 @@ SELECT `product_id`, `sku_id`, 1, `stock`, 0, `stock`, 'INIT', CONCAT('INIT-', `
 FROM `inventories`;
 
 INSERT INTO `roles` (`id`, `name`, `code`, `status`, `remark`) VALUES
-  (1, '超级管理员', 'SUPER_ADMIN', 1, '内置角色，拥有全部权限，不可删除');
+  (1, '超级管理员', 'SUPER_ADMIN', 1, '内置角色，拥有全部权限，不可删除'),
+  (2, '店长', 'SHOP_MANAGER', 1, '运营级角色，可管理商品/订单/用户/库存等；不可管理账号/角色/菜单');
 
 INSERT INTO `menus` (`id`, `parent_id`, `name`, `type`, `path`, `component`, `permission`, `icon`, `sort`, `status`) VALUES
   (1, 0, '商品管理', 'MENU', '/products', 'Products', 'product', 'Goods', 1, 1),
@@ -400,8 +401,13 @@ INSERT INTO `menus` (`id`, `parent_id`, `name`, `type`, `path`, `component`, `pe
   (9, 0, '角色权限', 'MENU', '/roles', 'Roles', 'role', 'Key', 9, 1),
   (10, 0, '菜单维护', 'MENU', '/menus', 'Menus', 'role', 'Operation', 10, 1);
 
+-- 超管拥有全部 10 个菜单
 INSERT INTO `role_menus` (`role_id`, `menu_id`)
 SELECT 1, `id` FROM `menus`;
+
+-- 店长拥有 1-7 号菜单（商品/分类/订单/用户/库存/店铺设置/访问日志），排除 账号/角色/菜单
+INSERT INTO `role_menus` (`role_id`, `menu_id`) VALUES
+  (2, 1), (2, 2), (2, 3), (2, 4), (2, 5), (2, 6), (2, 7);
 
 
 SET FOREIGN_KEY_CHECKS = 1;
