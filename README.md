@@ -18,6 +18,26 @@
 - 店铺设置、账号管理、角色权限、菜单维护
 - 访问日志（页面访问 + 接口入参/出参）
 
+## 功能截图
+
+### 商城前台（H5 · 移动端优先）
+
+首页三级分类导航 + 瀑布商品列表，点击进入商品详情页选择 SKU 规格（独立价格与库存），底部购物车/订单/我的 Tab。
+
+| 首页 | 商品详情（SKU 选择） | 购物车 |
+|------|------|------|
+| ![首页](docs/screenshots/shop-homepage.jpg) | ![商品详情](docs/screenshots/shop-product-detail.jpg) | ![购物车](docs/screenshots/shop-cart.jpg) |
+
+### 管理后台（Element Plus）
+
+侧边栏 10 个业务菜单，商品管理、三级分类树、订单/用户/库存/权限一应俱全。
+
+| 商品管理 | 分类管理（三级树） | 登录页 |
+|------|------|------|
+| ![商品管理](docs/screenshots/admin-products.jpg) | ![分类管理](docs/screenshots/admin-categories.jpg) | ![登录页](docs/screenshots/admin-login.jpg) |
+
+> 线上演示：https://shop.brandex.top · https://admin.shop.brandex.top（`admin` / `admin123`）
+
 ## 技术栈
 
 | 层 | 技术 |
