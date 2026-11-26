@@ -1,5 +1,6 @@
 package com.simpleshop.controller;
 
+import com.simpleshop.common.IpUtils;
 import com.simpleshop.common.JwtUtil;
 import com.simpleshop.common.Result;
 import com.simpleshop.service.AccessLogService;
@@ -43,20 +44,8 @@ public class LogController {
             }
         }
         accessLogService.record(body.getSource(), body.getPath(), body.getTitle(), userId, adminId,
-                clientIp(request), request.getHeader("User-Agent"), request.getHeader("Referer"));
+                IpUtils.clientIp(request), request.getHeader("User-Agent"), request.getHeader("Referer"));
         return Result.ok();
-    }
-
-    private String clientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
-        String realIp = request.getHeader("X-Real-IP");
-        if (realIp != null && !realIp.isBlank()) {
-            return realIp;
-        }
-        return request.getRemoteAddr();
     }
 
     @Data

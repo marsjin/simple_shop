@@ -90,15 +90,19 @@
             <el-option label="后台修正" :value="6" />
           </el-select>
         </el-form-item>
-        <el-form-item label="变动数量" prop="changeQty">
+        <el-form-item label="调整后库存" prop="targetStock">
           <el-input-number
-            v-model="adjustForm.changeQty"
+            v-model="adjustForm.targetStock"
+            :min="0"
             :step="1"
             :precision="0"
             controls-position="right"
             style="width: 180px"
           />
-          <div class="form-tip">增加填正数，减少填负数，调整后库存不能小于 0</div>
+          <div class="form-tip">
+            当前 {{ currentRow?.stock ?? 0 }} 件 → 调整后 {{ adjustForm.targetStock ?? 0 }} 件（变动
+            {{ changeQty > 0 ? '+' : '' }}{{ changeQty }}）
+          </div>
         </el-form-item>
         <el-form-item label="调整原因" prop="remark">
           <el-input
@@ -167,7 +171,7 @@
 </template>
 
 <script setup>
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { adjustInventory, listInventoryLogs, listInventories } from '@/api/inventory'
 import { formatDateTime, formatMoney } from '@/utils/format'
@@ -185,14 +189,19 @@ const query = reactive({
 
 const adjustVisible = ref(false)
 const adjustRef = ref()
-const adjustForm = reactive({ changeQty: null, type: 2, remark: '' })
+const adjustForm = reactive({ targetStock: 0, type: 2, remark: '' })
 const adjustRules = {
   type: [{ required: true, message: '请选择变动类型', trigger: 'change' }],
-  changeQty: [{ required: true, message: '请填写变动数量', trigger: 'blur' }],
+  targetStock: [{ required: true, message: '请填写调整后库存', trigger: 'blur' }],
   remark: [{ required: true, message: '请填写调整原因', trigger: 'blur' }]
 }
 const currentRow = ref(null)
 const saving = ref(false)
+
+const changeQty = computed(() => {
+  const current = Number(currentRow.value?.stock) || 0
+  return (Number(adjustForm.targetStock) || 0) - current
+})
 
 const logsVisible = ref(false)
 const logs = ref([])
@@ -248,7 +257,7 @@ function handleReset() {
 
 function openAdjust(row) {
   currentRow.value = row
-  adjustForm.changeQty = null
+  adjustForm.targetStock = Number(row.stock) || 0
   adjustForm.type = 2
   adjustForm.remark = ''
   adjustVisible.value = true
@@ -261,10 +270,14 @@ async function submitAdjust() {
   } catch (e) {
     return
   }
+  if (changeQty.value === 0) {
+    ElMessage.warning('库存未变化，无需调整')
+    return
+  }
   saving.value = true
   try {
     await adjustInventory(currentRow.value.skuId, {
-      changeQty: Number(adjustForm.changeQty),
+      changeQty: changeQty.value,
       type: adjustForm.type,
       remark: adjustForm.remark
     })

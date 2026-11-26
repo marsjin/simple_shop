@@ -17,9 +17,25 @@ public class AccessLog {
     /** FRONTEND / ADMIN */
     private String source;
 
+    /** PAGE 页面访问 / API 接口访问 */
+    private String logType;
+
     private String pagePath;
 
     private String pageTitle;
+
+    /** 接口请求方法，如 GET / POST */
+    private String requestMethod;
+
+    /** 接口入参（查询参数 + 请求体） */
+    private String requestParams;
+
+    /** 接口出参（响应体） */
+    private String responseBody;
+
+    private Integer httpStatus;
+
+    private Integer durationMs;
 
     private Long userId;
 

@@ -128,8 +128,7 @@ public class AdminProductServiceImpl implements AdminProductService {
             sku.setCreatedAt(now);
             sku.setUpdatedAt(now);
             productSkuMapper.insert(sku);
-            inventoryService.init(product.getId(), sku.getId(),
-                    skuForm.getStock() == null ? 0 : skuForm.getStock(), "ADMIN", "商品创建初始化库存");
+            inventoryService.init(product.getId(), sku.getId(), 0, "ADMIN", "商品创建初始化库存");
         }
         refreshProductSummary(product.getId());
         return toAdminMap(productMapper.selectById(product.getId()),
@@ -217,8 +216,7 @@ public class AdminProductServiceImpl implements AdminProductService {
         sku.setCreatedAt(now);
         sku.setUpdatedAt(now);
         productSkuMapper.insert(sku);
-        inventoryService.init(productId, sku.getId(),
-                skuForm.getStock() == null ? 0 : skuForm.getStock(), "ADMIN", "新增规格初始化库存");
+        inventoryService.init(productId, sku.getId(), 0, "ADMIN", "新增规格初始化库存");
     }
 
     private void updateSku(SkuForm skuForm) {
@@ -233,13 +231,9 @@ public class AdminProductServiceImpl implements AdminProductService {
         sku.setUpdatedAt(LocalDateTime.now());
         productSkuMapper.updateById(sku);
 
-        int targetStock = skuForm.getStock() == null ? 0 : skuForm.getStock();
-        Inventory inventory = inventoryMapper.selectBySkuId(sku.getId());
-        int currentStock = inventory == null || inventory.getStock() == null ? 0 : inventory.getStock();
-        if (inventory == null) {
-            inventoryService.init(sku.getProductId(), sku.getId(), targetStock, "ADMIN", "补充库存记录");
-        } else if (targetStock != currentStock) {
-            inventoryService.adjust(sku.getId(), targetStock - currentStock, 6, "商品编辑修正库存", "ADMIN");
+        // 商品管理不再维护库存：库存变动统一在「库存管理」中操作，这里仅为缺失的 SKU 补建库存记录
+        if (inventoryMapper.selectBySkuId(sku.getId()) == null) {
+            inventoryService.init(sku.getProductId(), sku.getId(), 0, "ADMIN", "补充库存记录");
         }
     }
 
@@ -288,7 +282,6 @@ public class AdminProductServiceImpl implements AdminProductService {
             SkuForm sku = new SkuForm();
             sku.setSpecText("");
             sku.setPrice(form.getPrice());
-            sku.setStock(0);
             sku.setStatus(1);
             return List.of(sku);
         }
@@ -300,9 +293,6 @@ public class AdminProductServiceImpl implements AdminProductService {
             }
             if (sku.getPrice().compareTo(BigDecimal.ZERO) < 0) {
                 throw new BizException("规格价格不能为负数");
-            }
-            if (sku.getStock() != null && sku.getStock() < 0) {
-                throw new BizException("规格库存不能为负数");
             }
             String spec = sku.getSpecText() == null ? "" : sku.getSpecText().trim();
             if (!specs.add(spec)) {
@@ -396,20 +386,12 @@ public class AdminProductServiceImpl implements AdminProductService {
                 .in(ProductSku::getProductId, productIds)
                 .orderByAsc(ProductSku::getSort)
                 .orderByAsc(ProductSku::getId));
-        List<Long> skuIds = skus.stream().map(ProductSku::getId).toList();
-        Map<Long, Integer> stockMap = skuIds.isEmpty() ? Map.of()
-                : inventoryMapper.selectList(new LambdaQueryWrapper<Inventory>()
-                        .in(Inventory::getSkuId, skuIds))
-                .stream()
-                .collect(Collectors.toMap(Inventory::getSkuId,
-                        i -> i.getStock() == null ? 0 : i.getStock(), (a, b) -> a));
         Map<Long, List<Map<String, Object>>> map = new LinkedHashMap<>();
         for (ProductSku sku : skus) {
             Map<String, Object> row = new LinkedHashMap<>();
             row.put("id", sku.getId());
             row.put("specText", sku.getSpecText());
             row.put("price", sku.getPrice());
-            row.put("stock", stockMap.getOrDefault(sku.getId(), 0));
             row.put("code", sku.getCode());
             row.put("status", sku.getStatus());
             map.computeIfAbsent(sku.getProductId(), k -> new ArrayList<>()).add(row);
@@ -423,7 +405,6 @@ public class AdminProductServiceImpl implements AdminProductService {
                 });
         map.put("images", JsonUtil.toStringList(product.getImages()));
         map.put("specOptions", JsonUtil.toStringList(product.getSpecOptions()));
-        map.put("stock", product.getTotalStock());
         map.put("skus", skus);
         return map;
     }

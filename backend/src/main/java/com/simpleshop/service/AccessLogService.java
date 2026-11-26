@@ -27,6 +27,7 @@ public class AccessLogService {
                        String ip, String userAgent, String referer) {
         AccessLog log = new AccessLog();
         log.setSource("ADMIN".equals(source) ? "ADMIN" : "FRONTEND");
+        log.setLogType("PAGE");
         log.setPagePath(cut(pagePath, 200));
         log.setPageTitle(cut(pageTitle, 100));
         log.setUserId(userId);
@@ -38,7 +39,29 @@ public class AccessLogService {
         accessLogMapper.insert(log);
     }
 
-    public PageResult<AccessLog> page(long current, long size, String source, String keyword,
+    public void recordApi(String source, String method, String path, String params, String responseBody,
+                          Integer httpStatus, Long durationMs, Long userId, Long adminId,
+                          String ip, String userAgent) {
+        AccessLog log = new AccessLog();
+        log.setSource("ADMIN".equals(source) ? "ADMIN" : "FRONTEND");
+        log.setLogType("API");
+        log.setPagePath(cut(path, 200));
+        log.setPageTitle(cut(method + " " + path, 100));
+        log.setRequestMethod(cut(method, 10));
+        log.setRequestParams(cut(params, 4000));
+        log.setResponseBody(cut(responseBody, 8000));
+        log.setHttpStatus(httpStatus);
+        log.setDurationMs(durationMs == null ? null : durationMs.intValue());
+        log.setUserId(userId);
+        log.setAdminId(adminId);
+        log.setIp(cut(ip, 64));
+        log.setUserAgent(cut(userAgent, 500));
+        log.setReferer("");
+        log.setCreatedAt(LocalDateTime.now());
+        accessLogMapper.insert(log);
+    }
+
+    public PageResult<AccessLog> page(long current, long size, String source, String logType, String keyword,
                                       String startDate, String endDate) {
         long pageNum = current < 1 ? 1 : current;
         long pageSize = (size < 1 || size > 100) ? 20 : size;
@@ -46,6 +69,7 @@ public class AccessLogService {
         LocalDateTime end = parseEnd(endDate);
         LambdaQueryWrapper<AccessLog> query = new LambdaQueryWrapper<AccessLog>()
                 .eq(StringUtils.hasText(source), AccessLog::getSource, source)
+                .eq(StringUtils.hasText(logType), AccessLog::getLogType, logType)
                 .ge(start != null, AccessLog::getCreatedAt, start)
                 .le(end != null, AccessLog::getCreatedAt, end)
                 .orderByDesc(AccessLog::getId);

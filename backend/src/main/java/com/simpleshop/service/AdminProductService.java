@@ -40,7 +40,6 @@ public interface AdminProductService {
         private Long id;
         private String specText;
         private BigDecimal price;
-        private Integer stock;
         private String code;
         private Integer status;
     }

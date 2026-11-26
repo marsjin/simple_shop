@@ -378,19 +378,26 @@ CREATE TABLE `role_menus` (
 -- ------------------------------------------------------------
 DROP TABLE IF EXISTS `access_logs`;
 CREATE TABLE `access_logs` (
-  `id`          BIGINT       NOT NULL AUTO_INCREMENT,
-  `source`      VARCHAR(16)  NOT NULL COMMENT '来源：FRONTEND 前台 / ADMIN 后台',
-  `page_path`   VARCHAR(200) NOT NULL DEFAULT '' COMMENT '页面路径',
-  `page_title`  VARCHAR(100) NOT NULL DEFAULT '' COMMENT '页面标题',
-  `user_id`     BIGINT       NULL COMMENT '前台用户 ID',
-  `admin_id`    BIGINT       NULL COMMENT '后台管理员 ID',
-  `ip`          VARCHAR(64)  NOT NULL DEFAULT '',
-  `user_agent`  VARCHAR(500) NOT NULL DEFAULT '',
-  `referer`     VARCHAR(500) NOT NULL DEFAULT '',
-  `created_at`  DATETIME     NOT NULL COMMENT '访问时间',
+  `id`              BIGINT       NOT NULL AUTO_INCREMENT,
+  `source`          VARCHAR(16)  NOT NULL COMMENT '来源：FRONTEND 前台 / ADMIN 后台',
+  `log_type`        VARCHAR(16)  NOT NULL DEFAULT 'PAGE' COMMENT '类型：PAGE 页面 / API 接口',
+  `page_path`       VARCHAR(200) NOT NULL DEFAULT '' COMMENT '页面路径 / 接口路径',
+  `page_title`      VARCHAR(100) NOT NULL DEFAULT '' COMMENT '页面标题 / 接口标题',
+  `request_method`  VARCHAR(10)  NOT NULL DEFAULT '' COMMENT '接口请求方法',
+  `request_params`  TEXT         NULL COMMENT '接口入参（查询参数 + 请求体）',
+  `response_body`   MEDIUMTEXT   NULL COMMENT '接口出参（响应体）',
+  `http_status`     INT          NULL COMMENT 'HTTP 状态码',
+  `duration_ms`     INT          NULL COMMENT '接口耗时（毫秒）',
+  `user_id`         BIGINT       NULL COMMENT '前台用户 ID',
+  `admin_id`        BIGINT       NULL COMMENT '后台管理员 ID',
+  `ip`              VARCHAR(64)  NOT NULL DEFAULT '',
+  `user_agent`      VARCHAR(500) NOT NULL DEFAULT '',
+  `referer`         VARCHAR(500) NOT NULL DEFAULT '',
+  `created_at`      DATETIME     NOT NULL COMMENT '访问时间',
   PRIMARY KEY (`id`),
   KEY `idx_source_created` (`source`, `created_at`),
+  KEY `idx_type_created` (`log_type`, `created_at`),
   KEY `idx_created` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='页面访问日志';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='访问日志（页面 + 接口）';
 
 SET FOREIGN_KEY_CHECKS = 1;

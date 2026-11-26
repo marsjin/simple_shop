@@ -23,9 +23,10 @@ public class AdminAccessLogController {
     public Result<PageResult<AccessLog>> list(@RequestParam(defaultValue = "1") long page,
                                              @RequestParam(defaultValue = "20") long size,
                                              @RequestParam(required = false) String source,
+                                             @RequestParam(required = false) String logType,
                                              @RequestParam(required = false) String keyword,
                                              @RequestParam(required = false) String startDate,
                                              @RequestParam(required = false) String endDate) {
-        return Result.ok(accessLogService.page(page, size, source, keyword, startDate, endDate));
+        return Result.ok(accessLogService.page(page, size, source, logType, keyword, startDate, endDate));
     }
 }

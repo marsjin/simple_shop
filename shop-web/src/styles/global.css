@@ -62,7 +62,9 @@ body {
 /* 固定元素限制在 480px 内 */
 .van-tabbar--fixed,
 .van-nav-bar--fixed,
-.bottom-bar {
+.bottom-bar,
+.settle-bar,
+.submit-bar {
   left: 50% !important;
   transform: translateX(-50%);
   width: 100%;

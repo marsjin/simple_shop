@@ -59,11 +59,6 @@
         <el-table-column label="价格" width="110">
           <template #default="{ row }">{{ formatMoney(row.price) }}</template>
         </el-table-column>
-        <el-table-column label="库存" width="90">
-          <template #default="{ row }">
-            <span :class="{ 'text-danger': Number(row.stock) <= 0 }">{{ row.stock }}</span>
-          </template>
-        </el-table-column>
         <el-table-column label="规格数" width="90">
           <template #default="{ row }">{{ (row.skus || []).length }}</template>
         </el-table-column>
@@ -184,18 +179,6 @@
                   />
                 </template>
               </el-table-column>
-              <el-table-column label="库存" width="130">
-                <template #default="{ row }">
-                  <el-input-number
-                    v-model="row.stock"
-                    :min="0"
-                    :precision="0"
-                    :step="1"
-                    :controls="false"
-                    style="width: 100px"
-                  />
-                </template>
-              </el-table-column>
               <el-table-column label="编码" min-width="120">
                 <template #default="{ row }">
                   <el-input v-model="row.code" maxlength="64" placeholder="选填" />
@@ -208,7 +191,7 @@
               </el-table-column>
             </el-table>
             <div class="form-tip">
-              编辑已有商品时，库存变化会记录一条「后台修正」流水；已有订单的规格不可删除。
+              库存请在「库存管理」中维护，此处仅设置规格价格与编码。
             </div>
           </div>
         </el-form-item>
@@ -296,7 +279,6 @@ function newSku(specText = '') {
     id: null,
     specText,
     price: null,
-    stock: 0,
     code: '',
     status: 1
   }
@@ -437,7 +419,6 @@ function openEdit(row) {
     id: sku.id,
     specText: sku.specText || '',
     price: Number(sku.price),
-    stock: Number(sku.stock) || 0,
     code: sku.code || '',
     status: Number(sku.status)
   }))
@@ -546,7 +527,6 @@ async function handleSave() {
       id: sku.id,
       specText: sku.specText || '',
       price: Number(sku.price),
-      stock: Number(sku.stock) || 0,
       code: sku.code || '',
       status: Number(sku.status)
     }))
