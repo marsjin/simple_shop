@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://simple-shop.local/chatbot/entry.schema.json",
+  "title": "SimpleShop 智能客服知识条目",
+  "description": "单条知识的标准结构。customer.json 与 admin.json 中的每条记录都必须符合此 Schema。",
+  "type": "object",
+  "required": ["id", "domain", "category", "question", "aliases", "answer", "answer_type", "required_auth", "status", "version", "updated_at", "priority"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^(C|A)-[A-Z0-9]+-\\d{3}$",
+      "description": "唯一标识。顾客侧以 C- 开头，店主侧以 A- 开头，中间为分类缩写。"
+    },
+    "domain": {
+      "type": "string",
+      "enum": ["customer", "admin"],
+      "description": "所属知识域。"
+    },
+    "category": {
+      "type": "string",
+      "description": "分类键，取值见 README 分类目录。"
+    },
+    "priority": {
+      "type": "string",
+      "enum": ["P0", "P1", "P2"],
+      "description": "落地优先级，P0 最高频。"
+    },
+    "question": {
+      "type": "string",
+      "minLength": 2,
+      "description": "标准问法。"
+    },
+    "aliases": {
+      "type": "array",
+      "items": { "type": "string" },
+      "minItems": 1,
+      "description": "同义问法，用于意图匹配召回。"
+    },
+    "answer": {
+      "type": "string",
+      "minLength": 2,
+      "description": "答案正文。可用 {占位符} 引用动态数据，占位符必须在 data_binding 中有定义。"
+    },
+    "answer_type": {
+      "type": "string",
+      "enum": ["static", "dynamic", "template"],
+      "description": "static=固定答案；dynamic=完全依赖实时数据；template=静态话术+动态占位符。"
+    },
+    "data_binding": {
+      "type": ["string", "array", "null"],
+      "items": { "type": "string" },
+      "description": "动态数据源键（可多个），指向 bindings/dynamic-bindings.json 中的定义。static 类型填 null。"
+    },
+    "required_auth": {
+      "type": ["string", "array"],
+      "description": "回答前置条件：public / USER / ADMIN，或数组表示多条件。"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["published", "draft", "archived"],
+      "description": "published 才对外可用。"
+    },
+    "version": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "内容版本号，每次修改答案 +1。"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date",
+      "description": "最后维护日期 YYYY-MM-DD。"
+    },
+    "handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "无法自动回答时的转人工策略。",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "reason": { "type": "string" },
+        "channel": { "type": "string", "description": "取值 shop_settings.service_contact，或自定义文字。" }
+      }
+    },
+    "notes": {
+      "type": "string",
+      "description": "维护备注：来源、适用边界、易错点。"
+    }
+  }
+}

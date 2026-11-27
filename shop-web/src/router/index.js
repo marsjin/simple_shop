@@ -69,6 +69,13 @@ const routes = [
     component: () => import('@/views/Me.vue'),
     meta: { auth: true, showTab: true, title: '我的' }
   },
+  {
+    path: '/chat',
+    name: 'chat',
+    component: () => import('@/views/Chat.vue'),
+    // 不设 auth：运费、登录等公开问题未登录也可咨询，订单类由引擎按令牌过滤
+    meta: { title: '智能客服' }
+  },
   { path: '/:pathMatch(.*)*', redirect: '/' }
 ]
 

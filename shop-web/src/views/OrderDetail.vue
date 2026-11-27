@@ -202,6 +202,9 @@ onMounted(load)
       <div class="status-card">
         <div class="status-name">{{ statusText(status) }}</div>
         <div class="status-hint">{{ statusHint }}</div>
+        <div class="service-entry pressable" @click="router.push({ path: '/chat', query: { orderNo } })">
+          <van-icon name="service-o" /> 联系客服
+        </div>
       </div>
 
       <div v-if="status !== 5" class="card">
@@ -356,6 +359,16 @@ onMounted(load)
   font-size: 12px;
   opacity: 0.86;
   line-height: 1.5;
+}
+
+.service-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 12px;
+  font-size: 12px;
+  opacity: 0.92;
+  cursor: pointer;
 }
 
 .card {

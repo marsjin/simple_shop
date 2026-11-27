@@ -38,6 +38,7 @@ public class SettingServiceImpl implements SettingService {
         data.put("payAccountText", setting.getPayAccountText());
         data.put("serviceContact", setting.getServiceContact());
         data.put("payTimeoutMinutes", setting.getPayTimeoutMinutes());
+        data.put("autoCompleteDays", setting.getAutoCompleteDays());
         return data;
     }
 

@@ -1,4 +1,4 @@
-# 极简商城一键部署：MySQL + Spring Boot + 两个 Nginx 前端
+# 极简商城一键部署：MySQL + Spring Boot + 智能客服引擎 + 两个 Nginx 前端
 # 使用：cp .env.example .env && 修改 .env 后执行 docker compose up -d --build
 
 name: simple-shop
@@ -64,6 +64,32 @@ services:
       mysql:
         condition: service_healthy
 
+  # ---------- 智能客服引擎 ----------
+  chat-service:
+    build:
+      context: ./chat-service
+    restart: unless-stopped
+    environment:
+      BACKEND_URL: http://backend:8080
+      # 整个 chatbot 目录只读挂载到 /app/chatbot，bindings 默认路径随之对齐
+      KNOWLEDGE_DIR: /app/chatbot/knowledge
+      MATCH_THRESHOLD: 55
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      # 知识库改 JSON 后引擎按 mtime 热重载，无需重建镜像
+      - ./docs/chatbot:/app/chatbot:ro
+    ports:
+      # 仅绑定回环地址供本地调试；生产访问统一走 shop-web 的 /chat-api/ 反代
+      - "127.0.0.1:${CHAT_PORT:-18086}:8000"
+    depends_on:
+      - backend
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/chat-api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
   # ---------- 商城前台 ----------
   shop-web:
     build:
@@ -73,6 +99,7 @@ services:
       - "${SHOP_PORT:-18081}:80"
     depends_on:
       - backend
+      - chat-service
 
   # ---------- 管理后台 ----------
   admin-web:

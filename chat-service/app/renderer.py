@@ -1,0 +1,330 @@
+"""按 dynamic-bindings.json 取数并渲染 {占位符}。
+
+绑定表里的 derive 是人类可读说明；真正执行的规则在此处按
+「绑定键.占位符名」注册，不解析中文字符串，避免规则漂移。
+取数失败：有 fallback 用 fallback；无 fallback 触发 handoff，
+绝不把带花括号的原始答案或后端错误详情返回给顾客。
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable
+
+from .backend_client import BackendClient, BackendError
+
+PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+ORDER_NO_RE = re.compile(r"(?<!\d)(\d{12})(?!\d)")
+
+STATUS_LABELS = {
+    0: "待付款",
+    1: "待确认收款",
+    2: "待发货",
+    3: "已发货",
+    4: "已完成",
+    5: "已取消",
+}
+STATUS_HINTS = {
+    0: "请在支付超时前完成付款并上传凭证",
+    1: "店主正在确认收款，请耐心等待",
+    2: "店主会尽快安排发货",
+    3: "已发货，可在订单详情查看物流，或确认收货",
+    4: "交易已完成，感谢惠顾",
+    5: "订单已取消，如需购买请重新下单",
+}
+
+HANDOFF_REPLY = "暂时无法获取实时信息，为避免给您错误答复，请联系客服人工核实。"
+
+
+@dataclass
+class RenderResult:
+    reply: str
+    rendered: bool
+    handoff: bool = False
+    handoffReason: str | None = None
+    used_fallback: list[str] = field(default_factory=list)
+    missing: list[str] = field(default_factory=list)
+
+
+def _rows(data: Any) -> list[dict]:
+    if isinstance(data, list):
+        return [row for row in data if isinstance(row, dict)]
+    if isinstance(data, dict):
+        for key in ("list", "items", "skus"):
+            if isinstance(data.get(key), list):
+                return [row for row in data[key] if isinstance(row, dict)]
+    return []
+
+
+def _money(value: Any) -> str | None:
+    try:
+        return f"{float(value):.2f}"
+    except (TypeError, ValueError):
+        return None
+
+
+def _as_int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
+
+def _stringify(value: Any) -> str | None:
+    if value is None:
+        return None
+    if isinstance(value, str):
+        return value.strip() or None
+    if isinstance(value, bool):
+        return "是" if value else "否"
+    if isinstance(value, (int, float)):
+        return str(value)
+    # dict / list 不直接进用户文案，必须由 derive 格式化。
+    return None
+
+
+def extract(data: Any, path: str | None) -> Any:
+    """支持点路径与 [] 展开，例如 skus[].specText、$ 表示整个响应。"""
+    if not path or path == "$":
+        return data
+    parts = path.split(".")
+    current = data
+    for index, part in enumerate(parts):
+        if part.endswith("[]"):
+            base = part[:-2]
+            current = current.get(base) if isinstance(current, dict) else None
+            if not isinstance(current, list):
+                return None
+            rest = ".".join(parts[index + 1 :])
+            return [extract(item, rest) for item in current] if rest else current
+        current = current.get(part) if isinstance(current, dict) else None
+        if current is None:
+            return None
+    return current
+
+
+# ---- derive 规则表：key = 绑定键.占位符名 ---------------------------------
+
+def _freight_rule(data: Any, _ctx: dict) -> str | None:
+    if not isinstance(data, dict):
+        return None
+    kind = _as_int(data.get("freightType"))
+    fixed = _money(data.get("freightFixed"))
+    threshold = _money(data.get("freightFreeThreshold"))
+    if fixed is None or threshold is None:
+        return None
+    if kind == 0:
+        return "全店包邮"
+    if kind == 1:
+        return f"固定运费 {fixed} 元"
+    if kind == 2:
+        return f"满 {threshold} 元包邮，未满收 {fixed} 元"
+    return None
+
+
+def _status_hint(data: Any, _ctx: dict) -> str | None:
+    status = _as_int(data.get("status")) if isinstance(data, dict) else None
+    return STATUS_HINTS.get(status) if status is not None else None
+
+
+def _order_items(data: Any, _ctx: dict) -> str | None:
+    rows = _rows(data.get("items")) if isinstance(data, dict) else []
+    text = "、".join(
+        f"{row.get('productName', '商品')} × {row.get('quantity', 1)}"
+        for row in rows[:10]
+    )
+    return text[:200] or None
+
+
+def _product_specs(data: Any, _ctx: dict) -> str | None:
+    specs = [row.get("specText") for row in _rows(data) if row.get("specText")]
+    return "、".join(str(spec) for spec in specs[:10]) or None
+
+
+def _product_stock(data: Any, ctx: dict) -> str | None:
+    rows = _rows(data)
+    if not rows:
+        return None
+    selected = ctx.get("specText") or ctx.get("skuSpec")
+    if selected:
+        for row in rows:
+            if str(row.get("specText")) == str(selected):
+                return _stringify(row.get("stock"))
+
+    def price_key(row: dict) -> float:
+        try:
+            return float(row.get("price"))
+        except (TypeError, ValueError):
+            return float("inf")
+
+    cheapest = min(rows, key=price_key)
+    return _stringify(cheapest.get("stock"))
+
+
+def _product_count(data: Any, _ctx: dict) -> int:
+    if isinstance(data, dict) and data.get("total") is not None:
+        return data["total"]
+    return len(_rows(data))
+
+
+def _product_items(data: Any, _ctx: dict) -> str | None:
+    names = [row.get("name") for row in _rows(data) if row.get("name")]
+    return "、".join(str(name) for name in names[:10]) or None
+
+
+def _address_count(data: Any, _ctx: dict) -> int:
+    return len(_rows(data))
+
+
+def _admin_stats(data: Any, _ctx: dict) -> str | None:
+    if not isinstance(data, dict):
+        return None
+    parts = [
+        f"{label} {data[str(status)]}"
+        for status, label in STATUS_LABELS.items()
+        if str(status) in data
+    ]
+    return " / ".join(parts) or None
+
+
+def _inventory_count(data: Any, _ctx: dict) -> int:
+    if isinstance(data, dict) and data.get("total") is not None:
+        return data["total"]
+    return len(_rows(data))
+
+
+def _inventory_items(data: Any, _ctx: dict) -> str | None:
+    parts = []
+    for row in _rows(data)[:10]:
+        name = row.get("name") or row.get("productName") or "商品"
+        spec = row.get("specText") or row.get("spec")
+        suffix = f"（{spec}）" if spec else ""
+        parts.append(f"{name}{suffix}：库存 {row.get('stock')} 件")
+    return "、".join(parts) or None
+
+
+DERIVE_FUNCS: dict[str, Callable[[Any, dict], Any]] = {
+    "shop.freight_rule.freight_rule": _freight_rule,
+    "order.status.hint": _status_hint,
+    "order.detail.items": _order_items,
+    "product.stock.specs": _product_specs,
+    "product.stock.stock": _product_stock,
+    "product.list.count": _product_count,
+    "product.list.items": _product_items,
+    "address.count.count": _address_count,
+    "admin.order_stats.stats": _admin_stats,
+    "admin.inventory_alerts.count": _inventory_count,
+    "admin.inventory_alerts.items": _inventory_items,
+}
+
+
+class Renderer:
+    def __init__(self, bindings: dict[str, Any] | str | Path, client: BackendClient):
+        if isinstance(bindings, (str, Path)):
+            bindings = json.loads(Path(bindings).read_text(encoding="utf-8"))
+        self.bindings: dict[str, Any] = bindings["bindings"]
+        self.client = client
+
+    @staticmethod
+    def prepare_context(message: str, context: dict | None = None) -> dict:
+        """订单号优先取前端 context，其次从消息中识别 12 位订单号。"""
+        prepared = dict(context or {})
+        if not prepared.get("orderNo"):
+            match = ORDER_NO_RE.search(message or "")
+            if match:
+                prepared["orderNo"] = match.group(1)
+        return prepared
+
+    @staticmethod
+    def binding_keys(entry: dict) -> list[str]:
+        keys = entry.get("data_binding") or []
+        return [keys] if isinstance(keys, str) else list(keys)
+
+    def _resolve(
+        self,
+        key: str,
+        name: str,
+        spec: dict,
+        data: Any,
+        context: dict,
+    ) -> Any:
+        if "from" in spec:
+            return context.get(name)
+        if "derive" in spec:
+            func = DERIVE_FUNCS.get(f"{key}.{name}")
+            return func(data, context) if func and data is not None else None
+        raw = extract(data, spec.get("path"))
+        if "status_map" in spec:
+            return spec["status_map"].get(str(raw))
+        return raw
+
+    async def render(
+        self,
+        entry: dict,
+        context: dict | None = None,
+        token: str | None = None,
+    ) -> RenderResult:
+        ctx = dict(context or {})
+        values: dict[str, str] = {}
+        fallback_used: list[str] = []
+        missing: list[str] = []
+        # 只处理答案真正引用的占位符：一条绑定里未被使用的字段缺失不应触发转人工。
+        needed = set(PLACEHOLDER_RE.findall(entry["answer"]))
+
+        for key in self.binding_keys(entry):
+            binding = self.bindings.get(key)
+            if binding is None:
+                missing.append(key)
+                continue
+            relevant = {
+                name: spec
+                for name, spec in binding.get("placeholders", {}).items()
+                if name in needed
+            }
+            if not relevant:
+                continue
+
+            endpoint = binding["endpoint"]
+            _, raw_path = endpoint.split(" ", 1)
+            path = raw_path
+            data: Any = None
+            needs_order_no = "{orderNo}" in path
+            if needs_order_no and not ctx.get("orderNo"):
+                # 没有订单号就不发请求，避免用空路径打到列表接口。
+                pass
+            else:
+                if needs_order_no:
+                    path = path.replace("{orderNo}", str(ctx["orderNo"]))
+                try:
+                    data = await self.client.get(path, token=token)
+                except BackendError:
+                    data = None
+
+            for name, spec in relevant.items():
+                value = _stringify(self._resolve(key, name, spec, data, ctx))
+                if value is None:
+                    if "fallback" in spec:
+                        value = _stringify(spec["fallback"])
+                        fallback_used.append(name)
+                    else:
+                        missing.append(name)
+                values[name] = value or ""
+
+        if missing:
+            return RenderResult(
+                reply=HANDOFF_REPLY,
+                rendered=False,
+                handoff=True,
+                handoffReason="实时数据不可用",
+                used_fallback=fallback_used,
+                missing=missing,
+            )
+
+        reply = PLACEHOLDER_RE.sub(
+            lambda match: values.get(match.group(1), match.group(0)),
+            entry["answer"],
+        )
+        return RenderResult(reply=reply, rendered=True, used_fallback=fallback_used)

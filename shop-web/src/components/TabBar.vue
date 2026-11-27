@@ -37,6 +37,7 @@ watch(() => route.fullPath, refreshCartCount, { immediate: true })
       购物车
     </van-tabbar-item>
     <van-tabbar-item replace to="/orders" icon="orders-o">订单</van-tabbar-item>
+    <van-tabbar-item replace to="/chat" icon="service-o">客服</van-tabbar-item>
     <van-tabbar-item replace to="/me" icon="user-o">我的</van-tabbar-item>
   </van-tabbar>
 </template>

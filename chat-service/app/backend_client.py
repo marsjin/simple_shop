@@ -1,0 +1,70 @@
+"""后端只读客户端：透传用户 JWT，附加 X-Caller 标识，硬约束只读与顾客域。
+
+安全边界（代码级，不依赖提示词）：
+  - 只允许 GET，绑定表里出现 POST/PUT/DELETE 一律拒绝执行
+  - 顾客侧禁止调用 /api/admin/ 下的任何端点
+  - 不解析、不存储 JWT，仅原样转发；身份校验仍由 Spring Boot 完成
+  - 不把后端错误详情拼进用户回复，只触发 handoff
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import httpx
+
+from .config import BACKEND_URL
+
+
+class BackendError(Exception):
+    def __init__(self, message: str, status: int | None = None):
+        super().__init__(message)
+        self.status = status
+
+
+def assert_read_only(method: str, path: str) -> tuple[str, str]:
+    """执行前强制校验，任何写操作与后台端点都在这一层被拦下。"""
+    verb = method.strip().upper()
+    if verb != "GET":
+        raise BackendError("客服服务只允许调用只读接口")
+    safe_path = path.strip()
+    if "/api/admin/" in safe_path:
+        raise BackendError("顾客侧客服不得调用管理端接口")
+    if not safe_path.startswith("/api/"):
+        raise BackendError("非法接口路径")
+    return verb, safe_path
+
+
+class BackendClient:
+    def __init__(self, base_url: str = BACKEND_URL, timeout: float = 5.0):
+        self._client = httpx.AsyncClient(base_url=base_url, timeout=timeout)
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def get(self, path: str, token: str | None = None) -> Any:
+        _, safe_path = assert_read_only("GET", path)
+        headers = {"Accept": "application/json", "X-Caller": "chatbot"}
+        if token:
+            headers["Authorization"] = token
+
+        try:
+            response = await self._client.get(safe_path, headers=headers)
+        except httpx.HTTPError as exc:
+            raise BackendError("后端服务暂时不可用") from exc
+
+        if response.status_code in (401, 403):
+            raise BackendError("登录状态已失效", status=response.status_code)
+        if response.status_code >= 400:
+            raise BackendError("查询失败", status=response.status_code)
+
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise BackendError("后端响应格式异常") from exc
+        if not isinstance(body, dict):
+            raise BackendError("后端响应格式异常")
+        # Spring Boot Result：code=0 成功，data 为业务载荷。
+        if body.get("code") != 0:
+            raise BackendError(str(body.get("msg") or "查询失败"))
+        return body.get("data")

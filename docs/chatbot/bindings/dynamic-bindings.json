@@ -1,0 +1,173 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "SimpleShop 智能客服动态数据绑定表",
+  "description": "知识条目中 {占位符} 与动态数据源的映射。客服引擎回答前按 placeholders 取数并渲染。所有端点均为现有后端已实现接口，无需新增业务 API。",
+  "bindings": {
+    "shop.name": {
+      "description": "店铺名称",
+      "source": "api",
+      "endpoint": "GET /api/settings/public",
+      "auth": "public",
+      "placeholders": {
+        "shop_name": { "path": "shopName", "fallback": "极简商城" }
+      }
+    },
+    "shop.service_contact": {
+      "description": "客服联系方式，由店主在后台「店铺设置」维护",
+      "source": "api",
+      "endpoint": "GET /api/settings/public",
+      "auth": "public",
+      "placeholders": {
+        "service_contact": { "path": "serviceContact", "fallback": "请联系店主处理" }
+      }
+    },
+    "shop.freight_rule": {
+      "description": "运费规则文字化",
+      "source": "api",
+      "endpoint": "GET /api/settings/public",
+      "auth": "public",
+      "placeholders": {
+        "freight_rule": {
+          "fields": ["freightType", "freightFixed", "freightFreeThreshold"],
+          "derive": "freightType=0 → '全店包邮'；=1 → '固定运费 {freightFixed} 元'；=2 → '满 {freightFreeThreshold} 元包邮，未满收 {freightFixed} 元'",
+          "fallback": "本店包邮"
+        }
+      }
+    },
+    "shop.pay_timeout_minutes": {
+      "description": "支付超时分钟数",
+      "source": "api",
+      "endpoint": "GET /api/settings/public",
+      "auth": "public",
+      "placeholders": {
+        "pay_timeout_minutes": { "path": "payTimeoutMinutes", "fallback": 30 }
+      }
+    },
+    "shop.auto_complete_days": {
+      "description": "发货后自动确认收货天数",
+      "source": "api",
+      "endpoint": "GET /api/settings/public",
+      "auth": "public",
+      "placeholders": {
+        "auto_complete_days": { "path": "autoCompleteDays", "fallback": 10 }
+      }
+    },
+    "order.status": {
+      "description": "订单状态文字化与下一步提示",
+      "source": "api",
+      "endpoint": "GET /api/orders/{orderNo}",
+      "auth": "USER",
+      "placeholders": {
+        "orderNo": { "from": "请求参数 orderNo" },
+        "status": {
+          "path": "status",
+          "status_map": {
+            "0": "待付款",
+            "1": "待确认收款",
+            "2": "待发货",
+            "3": "已发货",
+            "4": "已完成",
+            "5": "已取消"
+          },
+          "fallback": "状态未知"
+        },
+        "hint": {
+          "fields": ["status"],
+          "derive": "按状态生成下一步：0→'请在支付超时前完成付款并上传凭证'；1→'店主正在确认收款，请耐心等待'；2→'店主会尽快安排发货'；3→'已发货，可在订单详情查看物流，或确认收货'；4→'交易已完成，感谢惠顾'；5→'订单已取消，如需购买请重新下单'",
+          "fallback": ""
+        }
+      }
+    },
+    "order.detail": {
+      "description": "订单详情（金额、商品、收货信息、物流单号）",
+      "source": "api",
+      "endpoint": "GET /api/orders/{orderNo}",
+      "auth": "USER",
+      "placeholders": {
+        "goods_amount": { "path": "goodsAmount", "fallback": "0.00" },
+        "freight_amount": { "path": "freightAmount", "fallback": "0.00" },
+        "pay_amount": { "path": "payAmount", "fallback": "0.00" },
+        "tracking_company": { "path": "trackingCompany", "fallback": "暂无" },
+        "tracking_no": { "path": "trackingNo", "fallback": "暂无" },
+        "items": { "path": "items", "derive": "商品明细数组，格式化为商品名 × 数量" }
+      }
+    },
+    "order.list": {
+      "description": "当前登录用户的订单列表",
+      "source": "api",
+      "endpoint": "GET /api/orders?status={status}&page=1&size=20",
+      "auth": "USER",
+      "placeholders": {
+        "status": { "from": "用户问题解析出的订单状态，未指定则不传" }
+      }
+    },
+    "order.preview": {
+      "description": "下单金额试算（商品金额、运费、应付）",
+      "source": "api",
+      "endpoint": "POST /api/orders/preview",
+      "auth": "USER",
+      "placeholders": {
+        "goods_amount": { "path": "goodsAmount" },
+        "freight_amount": { "path": "freightAmount" },
+        "pay_amount": { "path": "payAmount" },
+        "available": { "path": "available", "derive": "false 时提示库存不足" }
+      }
+    },
+    "product.stock": {
+      "description": "指定 SKU 实时库存与规格",
+      "source": "api",
+      "endpoint": "GET /api/products/{id}",
+      "auth": "public",
+      "placeholders": {
+        "name": { "path": "name" },
+        "specs": { "path": "skus[].specText", "derive": "拼接为顿号分隔的规格列表" },
+        "stock": { "path": "skus[]", "fields": ["specText", "price", "stock"], "derive": "按用户选定规格取对应库存，未指定规格取最低价 SKU", "fallback": "暂不可用" }
+      }
+    },
+    "product.list": {
+      "description": "在售商品列表（后端返回 PageResult，且已过滤 status=1）",
+      "source": "api",
+      "endpoint": "GET /api/products?page=1&size=20",
+      "auth": "public",
+      "placeholders": {
+        "count": { "path": "total", "derive": "接口已过滤在售商品，直接取 total", "fallback": 0 },
+        "items": { "path": "list", "derive": "商品名列表，最多展示 10 个", "fallback": "暂无商品" }
+      }
+    },
+    "address.count": {
+      "description": "当前用户地址条数（上限 20）",
+      "source": "api",
+      "endpoint": "GET /api/addresses",
+      "auth": "USER",
+      "placeholders": {
+        "count": { "path": "$", "derive": "返回数组长度", "fallback": 0 }
+      }
+    },
+    "admin.order_stats": {
+      "description": "后台各状态订单数量",
+      "source": "api",
+      "endpoint": "GET /api/admin/orders/status-counts",
+      "auth": "ADMIN",
+      "placeholders": {
+        "stats": { "path": "$", "derive": "格式化为「待付款 X / 待确认收款 X / 待发货 X / 已发货 X」" }
+      }
+    },
+    "admin.inventory_alerts": {
+      "description": "后台低库存预警（库存 ≤ 10）",
+      "source": "api",
+      "endpoint": "GET /api/admin/inventories?lowStock=true&page=1&size=20",
+      "auth": "ADMIN",
+      "placeholders": {
+        "count": { "path": "$", "derive": "返回数组长度或 total 字段", "fallback": 0 },
+        "items": { "path": "$", "derive": "格式化为「商品名（规格）：库存 N 件」，最多 10 条" }
+      }
+    }
+  },
+  "resolution_rules": [
+    "回答前先判断 answer_type：static 直接用 answer；dynamic 与 template 必须先取数再渲染。",
+    "required_auth 为 USER 时，若访客未登录，不调用接口，改为引导登录。",
+    "required_auth 为 ADMIN 时，仅店主侧入口可用，顾客侧不得调用管理端接口。",
+    "占位符按 placeholders 中的 path / derive 取值；取数失败用该占位符的 fallback，无 fallback 则触发 handoff 转人工。",
+    "禁止把后台接口地址、数据库表名、内部字段名暴露给顾客。"
+  ]
+}

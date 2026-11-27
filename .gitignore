@@ -37,6 +37,7 @@ backend/uploads/*
 .screenshots/
 .trae-html-share-packages/
 .trae/
+.workbuddy/
 
 # ===== 证书与密钥 =====
 *.pem
