@@ -132,8 +132,18 @@ class RendererTest(unittest.IsolatedAsyncioTestCase):
     async def test_order_number_from_message(self) -> None:
         context = Renderer.prepare_context("帮我查订单 202611240003 到哪了")
         self.assertEqual(context["orderNo"], "202611240003")
+        # 真实订单号为 20 位（yyyyMMddHHmmss + 6 位序列号）。
+        context = Renderer.prepare_context("查一下订单 20261126183119616635")
+        self.assertEqual(context["orderNo"], "20261126183119616635")
         context = Renderer.prepare_context("订单进度", {"orderNo": "202611180001"})
         self.assertEqual(context["orderNo"], "202611180001")
+
+    async def test_order_number_length_boundaries(self) -> None:
+        # 不足 12 位或超过 20 位的数字串不应被误识别为订单号。
+        self.assertNotIn("orderNo", Renderer.prepare_context("订单 12345678901 到哪了"))
+        self.assertNotIn(
+            "orderNo", Renderer.prepare_context("订单 123456789012345678901 到哪了")
+        )
 
     async def test_missing_order_no_triggers_handoff(self) -> None:
         client = FakeClient({})
@@ -148,6 +158,46 @@ class RendererTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result.rendered)
         self.assertTrue(result.handoff)
         self.assertNotIn("{", result.reply)
+
+    async def test_product_id_replaces_path_placeholder(self) -> None:
+        """{id} 占位符必须用 context.productId 替换，不能发出字面量路径。"""
+        payload = {
+            "name": "全麦面包",
+            "skus": [
+                {"specText": "大", "price": 12.0, "stock": 8},
+                {"specText": "小", "price": 8.0, "stock": 3},
+            ],
+        }
+        client = FakeClient({"/api/products/42": payload})
+        result = await self.renderer(client).render(
+            self.entries["C-PROD-003"], context={"productId": "42"}
+        )
+        self.assertTrue(result.rendered)
+        self.assertIn("3 件", result.reply)  # 未指定规格取最低价 SKU 的库存
+        self.assertEqual(client.calls[0][0], "/api/products/42")
+        self.assertNotIn("{", result.reply)
+
+    async def test_build_path_missing_value_returns_none(self) -> None:
+        self.assertIsNone(Renderer.build_path("/api/products/{id}", {}))
+        self.assertIsNone(Renderer.build_path("/api/orders/{orderNo}", {}))
+        self.assertEqual(
+            Renderer.build_path("/api/orders/{orderNo}", {"orderNo": "202611180001"}),
+            "/api/orders/202611180001",
+        )
+        self.assertEqual(Renderer.build_path("/api/addresses", {}), "/api/addresses")
+
+    async def test_401_does_not_use_fallback(self) -> None:
+        """登录态失效必须标记 needLogin，不能拼出 0.00 元这类假数据。"""
+        class UnauthorizedClient:
+            async def get(self, path: str, token: str | None = None):
+                raise BackendError("登录状态已失效", status=401)
+
+        result = await self.renderer(UnauthorizedClient()).render(
+            self.entries["C-ORD-005"], context={"orderNo": "202611180001"}
+        )
+        self.assertTrue(result.needLogin)
+        self.assertFalse(result.rendered)
+        self.assertNotIn("0.00", result.reply)
 
     async def test_product_list_pagination_shape(self) -> None:
         client = FakeClient(

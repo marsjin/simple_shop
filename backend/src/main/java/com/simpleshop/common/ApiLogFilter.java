@@ -26,7 +26,8 @@ import java.util.regex.Pattern;
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 public class ApiLogFilter extends OncePerRequestFilter {
 
-    private static final Pattern PASSWORD = Pattern.compile("(\"password\"\\s*:\\s*\")[^\"]*(\")");
+    private static final Pattern PASSWORD = Pattern.compile(
+            "(\"(?:password|oldPassword|newPassword|passwordHash|token|code|smsCode)\"\\s*:\\s*\")[^\"]*(\")");
 
     private final AccessLogService accessLogService;
 
@@ -93,7 +94,8 @@ public class ApiLogFilter extends OncePerRequestFilter {
     private String buildParams(String queryString, String requestBody) {
         StringBuilder builder = new StringBuilder();
         if (StringUtils.hasText(queryString)) {
-            builder.append(queryString);
+            // 查询串同样可能携带凭证，先整体脱敏再落库。
+            builder.append(maskSensitive(queryString));
         }
         if (StringUtils.hasText(requestBody)) {
             if (builder.length() > 0) {
@@ -121,7 +123,7 @@ public class ApiLogFilter extends OncePerRequestFilter {
         if (uri.startsWith("/api/logs/page-view") || uri.startsWith("/api/admin/access-logs")) {
             return true;
         }
-        // 登录请求包含凭证，不记录入参
-        return uri.contains("/auth/login");
+        // 认证相关接口（登录、验证码）含凭证，整段不记录
+        return uri.startsWith("/api/auth/");
     }
 }

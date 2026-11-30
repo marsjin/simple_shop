@@ -30,7 +30,7 @@ public class WebConfig implements WebMvcConfigurer {
 
     public WebConfig(AuthInterceptor authInterceptor,
                      @Value("${upload.dir:./uploads}") String uploadDir,
-                     @Value("${cors.allowed-origins:http://localhost:5173,http://localhost:5174}") String originsCsv) {
+                     @Value("${cors.allowed-origins:http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,http://127.0.0.1:5174}") String originsCsv) {
         this.authInterceptor = authInterceptor;
         this.uploadDir = uploadDir;
         this.allowedOrigins = Arrays.stream(originsCsv.split(","))

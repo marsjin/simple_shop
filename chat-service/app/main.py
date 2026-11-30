@@ -39,7 +39,8 @@ app = FastAPI(title="SimpleShop Chat Service", version="0.2.0", lifespan=lifespa
 
 LOGIN_HINT = "登录后即可查询订单相关信息，请先在「我的」页面登录。"
 MISS_HINT = "暂时没找到对应的答案，您可以换个说法，或联系客服人工处理。"
-ORDER_NO_HINT = "请提供 12 位订单号（例如在订单详情页点客服），我就能帮您查询订单进度。"
+ORDER_NO_HINT = "请提供 12–20 位订单号（例如在订单详情页点客服），我就能帮您查询订单进度。"
+PRODUCT_ID_HINT = "请从商品详情页点「咨询客服」进入，我就能帮您查询该商品的实时库存与规格。"
 
 
 def _allowed_auth(request: Request) -> set[str]:
@@ -123,6 +124,16 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
                 quickReplies=_hot_questions(),
                 rendered=False,
             )
+    if any(key == "product.stock" for key in keys) and not context.get("productId"):
+        return ChatResponse(
+            reply=PRODUCT_ID_HINT,
+            matchedId=entry["id"],
+            score=round(matched.score, 2),
+            handoff=True,
+            handoffReason="缺少商品 ID",
+            quickReplies=_hot_questions(),
+            rendered=False,
+        )
 
     result = await renderer.render(
         entry,
@@ -137,6 +148,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         handoffReason=handoff_cfg.get("reason") or result.handoffReason,
         quickReplies=_hot_questions(),
         rendered=result.rendered,
+        needLogin=result.needLogin,
     )
 
 

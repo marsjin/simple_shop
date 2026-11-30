@@ -2,7 +2,9 @@ package com.simpleshop.common;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.simpleshop.entity.Admin;
+import com.simpleshop.entity.User;
 import com.simpleshop.mapper.AdminMapper;
+import com.simpleshop.mapper.UserMapper;
 import com.simpleshop.service.PermissionService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,13 +23,17 @@ public class AuthInterceptor implements HandlerInterceptor {
 
     private final AdminMapper adminMapper;
 
+    private final UserMapper userMapper;
+
     private final PermissionService permissionService;
 
     public AuthInterceptor(JwtUtil jwtUtil, ObjectMapper objectMapper,
-                           AdminMapper adminMapper, PermissionService permissionService) {
+                           AdminMapper adminMapper, UserMapper userMapper,
+                           PermissionService permissionService) {
         this.jwtUtil = jwtUtil;
         this.objectMapper = objectMapper;
         this.adminMapper = adminMapper;
+        this.userMapper = userMapper;
         this.permissionService = permissionService;
     }
 
@@ -61,6 +67,18 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         String role = claims.get("role", String.class);
         UserContext.set(id, role);
+
+        // 顾客账号每次请求实时校验状态：禁用后立即失效已签发的 JWT。
+        // 放在角色分支之前，订单、地址、上传等所有用户接口统一生效。
+        if ("USER".equals(role)) {
+            User user = userMapper.selectById(id);
+            boolean disabled = user == null
+                    || (user.getStatus() != null && user.getStatus() == 0)
+                    || (user.getDeleted() != null && user.getDeleted() == 1);
+            if (disabled) {
+                return reject(response, 401, "账号不可用，请重新登录");
+            }
+        }
 
         if (uri.startsWith("/api/admin/")) {
             if (!"ADMIN".equals(role)) {

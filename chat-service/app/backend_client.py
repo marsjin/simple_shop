@@ -36,8 +36,15 @@ def assert_read_only(method: str, path: str) -> tuple[str, str]:
 
 
 class BackendClient:
-    def __init__(self, base_url: str = BACKEND_URL, timeout: float = 5.0):
-        self._client = httpx.AsyncClient(base_url=base_url, timeout=timeout)
+    def __init__(
+        self,
+        base_url: str = BACKEND_URL,
+        timeout: float = 5.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ):
+        self._client = httpx.AsyncClient(
+            base_url=base_url, timeout=timeout, transport=transport
+        )
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -65,6 +72,16 @@ class BackendClient:
         if not isinstance(body, dict):
             raise BackendError("后端响应格式异常")
         # Spring Boot Result：code=0 成功，data 为业务载荷。
-        if body.get("code") != 0:
-            raise BackendError(str(body.get("msg") or "查询失败"))
+        # 鉴权失败走业务码而非 HTTP 状态码（HTTP 恒为 200），
+        # 必须把 401/403 映射到 status，渲染层才能给出登录引导而非假数据。
+        code = body.get("code")
+        if code != 0:
+            try:
+                auth_status = int(code)
+            except (TypeError, ValueError):
+                auth_status = None
+            raise BackendError(
+                str(body.get("msg") or "查询失败"),
+                status=auth_status if auth_status in (401, 403) else None,
+            )
         return body.get("data")

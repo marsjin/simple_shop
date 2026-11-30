@@ -17,7 +17,17 @@ from typing import Any, Callable
 from .backend_client import BackendClient, BackendError
 
 PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
-ORDER_NO_RE = re.compile(r"(?<!\d)(\d{12})(?!\d)")
+PATH_PARAM_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+ORDER_NO_RE = re.compile(r"(?<!\d)(\d{12,20})(?!\d)")
+
+# 路径占位符名 → context 键名。{id} 对应商品详情，{orderNo} 对应订单详情。
+PATH_PARAM_ALIASES = {
+    "orderNo": "orderNo",
+    "id": "productId",
+    "productId": "productId",
+}
+
+LOGIN_REQUIRED_REPLY = "登录状态已失效，请重新登录后我再帮您查询。"
 
 STATUS_LABELS = {
     0: "待付款",
@@ -47,6 +57,7 @@ class RenderResult:
     handoffReason: str | None = None
     used_fallback: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    needLogin: bool = False
 
 
 def _rows(data: Any) -> list[dict]:
@@ -230,13 +241,33 @@ class Renderer:
 
     @staticmethod
     def prepare_context(message: str, context: dict | None = None) -> dict:
-        """订单号优先取前端 context，其次从消息中识别 12 位订单号。"""
+        """订单号优先取前端 context，其次从消息中识别 12–20 位订单号。商品 ID 仅取前端 context。"""
         prepared = dict(context or {})
         if not prepared.get("orderNo"):
             match = ORDER_NO_RE.search(message or "")
             if match:
                 prepared["orderNo"] = match.group(1)
+        product_id = prepared.get("productId")
+        if product_id not in (None, ""):
+            try:
+                prepared["productId"] = int(product_id)
+            except (TypeError, ValueError):
+                prepared.pop("productId", None)
         return prepared
+
+    @staticmethod
+    def build_path(raw_path: str, ctx: dict) -> str | None:
+        """替换路径中的动态占位符；任一占位符缺值时返回 None（不发包）。"""
+        names = PATH_PARAM_RE.findall(raw_path)
+        if not names:
+            return raw_path
+        path = raw_path
+        for name in names:
+            key = PATH_PARAM_ALIASES.get(name)
+            if key is None or ctx.get(key) in (None, ""):
+                return None
+            path = path.replace("{" + name + "}", str(ctx[key]))
+        return path
 
     @staticmethod
     def binding_keys(entry: dict) -> list[str]:
@@ -289,18 +320,23 @@ class Renderer:
 
             endpoint = binding["endpoint"]
             _, raw_path = endpoint.split(" ", 1)
-            path = raw_path
+            path = self.build_path(raw_path, ctx)
             data: Any = None
-            needs_order_no = "{orderNo}" in path
-            if needs_order_no and not ctx.get("orderNo"):
-                # 没有订单号就不发请求，避免用空路径打到列表接口。
+            if path is None:
+                # 路径占位符缺值（订单号/商品 ID）时不发请求，避免打到字面量接口。
                 pass
             else:
-                if needs_order_no:
-                    path = path.replace("{orderNo}", str(ctx["orderNo"]))
                 try:
                     data = await self.client.get(path, token=token)
-                except BackendError:
+                except BackendError as exc:
+                    if exc.status in (401, 403):
+                        # 登录态失效：不能用 fallback 拼出“0.00 元”这类假数据。
+                        return RenderResult(
+                            reply=LOGIN_REQUIRED_REPLY,
+                            rendered=False,
+                            needLogin=True,
+                            handoffReason="登录状态已失效",
+                        )
                     data = None
 
             for name, spec in relevant.items():

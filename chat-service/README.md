@@ -75,7 +75,7 @@ python3 -m unittest discover -s chat-service/tests -v
 { "message": "我的订单到哪一步了？", "context": { "orderNo": "202611180001" } }
 ```
 
-带 `Authorization: Bearer <token>` 时视为已登录。服务**不解析、不校验 JWT**，只做两件事：按令牌是否存在决定可见条目；原样透传给后端，由 Spring Boot 做真实鉴权。订单号优先取 `context.orderNo`，消息中若出现 12 位数字也会识别。
+带 `Authorization: Bearer <token>` 时视为已登录。服务**不解析、不校验 JWT**，只做两件事：按令牌是否存在决定可见条目；原样透传给后端，由 Spring Boot 做真实鉴权。订单号优先取 `context.orderNo`，消息中若出现 12–20 位数字也会识别。
 
 响应关键字段：`reply`、`matchedId`、`score`、`handoff`、`handoffReason`、`quickReplies`、`needLogin`、`rendered`。动态条目渲染成功后 `rendered=true`；数据不可用时 `rendered=false` 且 `handoff=true`，回复不带花括号占位符。
 

@@ -7,6 +7,7 @@ import { getPublicSettings } from '@/api/setting'
 const route = useRoute()
 const router = useRouter()
 const orderNo = computed(() => String(route.query.orderNo || ''))
+const productId = computed(() => String(route.query.productId || ''))
 
 const messages = ref([])
 const input = ref('')
@@ -39,7 +40,9 @@ async function ask(text) {
   messages.value.push({ role: 'user', reply: question })
   sending.value = true
   try {
-    const context = orderNo.value ? { orderNo: orderNo.value } : {}
+    const context = {}
+    if (orderNo.value) context.orderNo = orderNo.value
+    if (productId.value) context.productId = productId.value
     const data = await sendChatMessage(question, context)
     appendAssistant(data)
   } catch (e) {
@@ -58,8 +61,11 @@ function goLogin() {
 }
 
 onMounted(async () => {
+  const scope = orderNo.value
+    ? `（当前订单 ${orderNo.value}）`
+    : (productId.value ? '（当前商品）' : '')
   appendAssistant({
-    reply: `您好，我是本店智能客服。可以问我商品、运费、支付和订单进度${orderNo.value ? `（当前订单 ${orderNo.value}）` : ''}。`
+    reply: `您好，我是本店智能客服。可以问我商品、运费、支付和订单进度${scope}。`
   })
   try {
     hot.value = await getHotQuestions()

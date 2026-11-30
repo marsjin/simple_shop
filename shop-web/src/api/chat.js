@@ -19,7 +19,12 @@ export function sendChatMessage(message, context = {}) {
 }
 
 export function getHotQuestions() {
-  return chatRequest.get('/hot').then((response) => response.data?.items || [])
+  // 后端 /hot 返回 {id, question} 对象数组，页面只需要问题文本。
+  return chatRequest.get('/hot').then((response) =>
+    (response.data?.items || []).map((item) =>
+      typeof item === 'string' ? item : (item?.question ?? '')
+    ).filter(Boolean)
+  )
 }
 
 export function getChatHealth() {

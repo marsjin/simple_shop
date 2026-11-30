@@ -50,9 +50,15 @@
         </van-cell>
       </div>
 
+      <div class="panel">
+        <button class="consult-btn" type="button" @click="goChat">
+          咨询客服（问库存 / 规格）
+        </button>
+      </div>
+
       <div v-if="product.description" class="panel">
         <div class="block-title">商品详情</div>
-        <div class="description" v-html="product.description" />
+        <div class="description">{{ product.description }}</div>
       </div>
     </div>
 
@@ -191,6 +197,10 @@ function handleBuyNow() {
   })
 }
 
+function goChat() {
+  router.push({ path: '/chat', query: { productId: String(product.value?.id || '') } })
+}
+
 onMounted(loadProduct)
 </script>
 
@@ -291,11 +301,23 @@ onMounted(loadProduct)
   font-size: 11px;
 }
 
+.consult-btn {
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--brand, #1f5f4f);
+  border-radius: 8px;
+  background: var(--brand-soft, #e7f2ed);
+  color: var(--brand, #1f5f4f);
+  font-size: 14px;
+  cursor: pointer;
+}
+
 .description {
   font-size: 14px;
   line-height: 1.8;
   color: #4a544f;
   word-break: break-word;
+  white-space: pre-wrap;
 }
 
 .loading {
