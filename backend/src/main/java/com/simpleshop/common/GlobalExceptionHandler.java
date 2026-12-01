@@ -17,6 +17,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BizException.class)
     public Result<Void> handleBiz(BizException e) {
+        log.warn("业务异常 code={} msg={}", e.getCode(), e.getMessage());
         return Result.fail(e.getCode(), e.getMessage());
     }
 
@@ -25,6 +26,7 @@ public class GlobalExceptionHandler {
         FieldError fieldError = e.getBindingResult().getFieldError();
         String msg = fieldError != null && fieldError.getDefaultMessage() != null
                 ? fieldError.getDefaultMessage() : "参数校验失败";
+        log.warn("参数校验失败: {}", msg);
         return Result.fail(400, msg);
     }
 
@@ -34,16 +36,19 @@ public class GlobalExceptionHandler {
                 .findFirst()
                 .map(v -> v.getMessage())
                 .orElse("参数校验失败");
+        log.warn("约束校验失败: {}", msg);
         return Result.fail(400, msg);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public Result<Void> handleUnreadable(HttpMessageNotReadableException e) {
+        log.warn("请求参数格式错误: {}", e.getMessage());
         return Result.fail(400, "请求参数格式错误");
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)
     public Result<Void> handleUploadSize(MaxUploadSizeExceededException e) {
+        log.warn("上传文件超过大小限制");
         return Result.fail(400, "文件大小不能超过 5MB");
     }
 

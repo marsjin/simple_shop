@@ -25,8 +25,7 @@ import com.simpleshop.mapper.ShopSettingMapper;
 import com.simpleshop.mapper.UserAddressMapper;
 import com.simpleshop.service.InventoryService;
 import com.simpleshop.service.OrderService;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -45,10 +44,9 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class OrderServiceImpl implements OrderService {
-
-    private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
 
     private static final DateTimeFormatter ORDER_NO_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
 
@@ -175,6 +173,8 @@ public class OrderServiceImpl implements OrderService {
                     .in(CartItem::getId, request.getCartItemIds()));
         }
 
+        log.info("订单 {} 创建成功 user={} amount={} items={}",
+                order.getOrderNo(), userId, payAmount, items.size());
         return order.getOrderNo();
     }
 
@@ -351,6 +351,7 @@ public class OrderServiceImpl implements OrderService {
             throw new BizException("订单状态已变化，请刷新后重试");
         }
         restoreStock(order.getId());
+        log.info("订单 {} 用户取消成功 status 0/1->5 user={}", orderNo, userId);
     }
 
     @Override
@@ -375,6 +376,7 @@ public class OrderServiceImpl implements OrderService {
         if (affected == 0) {
             throw new BizException("已提交过取消申请，请等待店主处理");
         }
+        log.info("订单 {} 用户申请取消 user={}", orderNo, userId);
     }
 
     @Override
@@ -451,6 +453,7 @@ public class OrderServiceImpl implements OrderService {
         if (affected == 0) {
             throw new BizException("订单状态已变化，请刷新后重试");
         }
+        log.info("订单 {} 上传付款凭证 status 0/1->1 user={}", orderNo, userId);
     }
 
     @Override
@@ -466,6 +469,7 @@ public class OrderServiceImpl implements OrderService {
         if (affected == 0) {
             throw new BizException("订单状态已变化，请刷新后重试");
         }
+        log.info("订单 {} 用户通知已付款 status 0->1 user={}", orderNo, userId);
     }
 
     @Override
@@ -482,6 +486,7 @@ public class OrderServiceImpl implements OrderService {
         if (affected == 0) {
             throw new BizException("当前订单状态不可确认收货");
         }
+        log.info("订单 {} 用户确认收货 status 3->4 user={}", orderNo, userId);
     }
 
     @Scheduled(cron = "0 * * * * ?")

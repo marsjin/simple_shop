@@ -18,6 +18,7 @@ import com.simpleshop.mapper.ProductSkuMapper;
 import com.simpleshop.mapper.UserMapper;
 import com.simpleshop.service.AdminOrderService;
 import com.simpleshop.service.InventoryService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -29,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class AdminOrderServiceImpl implements AdminOrderService {
 
@@ -141,6 +143,7 @@ public class AdminOrderServiceImpl implements AdminOrderService {
         for (OrderItem item : itemsOfOrder(order.getId())) {
             productMapper.increaseSales(item.getProductId(), item.getQuantity());
         }
+        log.info("后台确认收款 orderNo={} status 1->2", orderNo);
     }
 
     @Override
@@ -160,6 +163,7 @@ public class AdminOrderServiceImpl implements AdminOrderService {
         if (affected == 0) {
             throw new BizException("仅待确认收款的订单可驳回付款凭证");
         }
+        log.info("后台驳回付款凭证 orderNo={} reason={} status 1->0", orderNo, reason.trim());
     }
 
     @Override
@@ -184,6 +188,8 @@ public class AdminOrderServiceImpl implements AdminOrderService {
         if (affected == 0) {
             throw new BizException("仅待发货的订单可发货");
         }
+        log.info("后台发货 orderNo={} status 2->3 tracking={}/{}",
+                orderNo, request.getTrackingCompany(), request.getTrackingNo());
     }
 
     @Override
@@ -204,6 +210,8 @@ public class AdminOrderServiceImpl implements AdminOrderService {
         if (affected == 0) {
             throw new BizException("当前订单状态不可修改物流信息");
         }
+        log.info("后台修改物流 orderNo={} tracking={}/{}",
+                orderNo, request.getTrackingCompany(), request.getTrackingNo());
     }
 
     @Override
@@ -234,6 +242,7 @@ public class AdminOrderServiceImpl implements AdminOrderService {
             }
             inventoryService.restore(skuId, item.getQuantity(), order.getOrderNo(), "管理员取消订单返还");
         }
+        log.info("后台取消订单 orderNo={} reason={} status ->5", orderNo, cancelReason);
     }
 
     @Override
@@ -243,6 +252,7 @@ public class AdminOrderServiceImpl implements AdminOrderService {
                 .eq(Order::getId, order.getId())
                 .set(Order::getAdminRemark, adminRemark == null ? "" : adminRemark.trim())
                 .set(Order::getUpdatedAt, LocalDateTime.now()));
+        log.info("后台修改订单备注 orderNo={}", orderNo);
     }
 
     private LocalDateTime parseTime(String value) {

@@ -13,6 +13,7 @@ import com.simpleshop.mapper.InventoryMapper;
 import com.simpleshop.mapper.ProductMapper;
 import com.simpleshop.mapper.ProductSkuMapper;
 import com.simpleshop.service.InventoryService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -26,6 +27,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 public class InventoryServiceImpl implements InventoryService {
 
@@ -92,6 +94,7 @@ public class InventoryServiceImpl implements InventoryService {
         inventoryMapper.updateStock(skuId, after);
         writeLog(inventory.getProductId(), skuId, 3, -quantity, before, after,
                 BIZ_ORDER, orderNo, "SYSTEM", "下单扣减");
+        log.info("SKU {} 库存扣减 {} 件 order={} before={} after={}", skuId, quantity, orderNo, before, after);
     }
 
     @Override
@@ -117,6 +120,8 @@ public class InventoryServiceImpl implements InventoryService {
         inventoryMapper.updateStock(skuId, after);
         writeLog(inventory.getProductId(), skuId, 4, quantity, before, after,
                 BIZ_ORDER, orderNo, "SYSTEM", remark == null ? "取消订单返还" : remark);
+        log.info("SKU {} 库存返还 {} 件 order={} before={} after={} remark={}",
+                skuId, quantity, orderNo, before, after, remark);
         return true;
     }
 
@@ -143,6 +148,8 @@ public class InventoryServiceImpl implements InventoryService {
                 + String.format("%04d", ThreadLocalRandom.current().nextInt(10_000));
         writeLog(inventory.getProductId(), skuId, type, changeQty, before, after,
                 BIZ_MANUAL, bizNo, operator, remark);
+        log.info("SKU {} 库存调整 {} 件 type={} bizNo={} before={} after={} operator={}",
+                skuId, changeQty, type, bizNo, before, after, operator);
     }
 
     @Override
@@ -277,19 +284,19 @@ public class InventoryServiceImpl implements InventoryService {
 
     private void writeLog(Long productId, Long skuId, int type, int changeQty, int before, int after,
                           String bizType, String bizNo, String operator, String remark) {
-        InventoryLog log = new InventoryLog();
-        log.setProductId(productId);
-        log.setSkuId(skuId);
-        log.setType(type);
-        log.setChangeQty(changeQty);
-        log.setBeforeStock(before);
-        log.setAfterStock(after);
-        log.setBizType(bizType);
-        log.setBizNo(bizNo);
-        log.setOperator(operator == null ? "" : operator);
-        log.setRemark(remark == null ? "" : remark);
-        log.setCreatedAt(LocalDateTime.now());
-        inventoryLogMapper.insert(log);
+        InventoryLog inventoryLog = new InventoryLog();
+        inventoryLog.setProductId(productId);
+        inventoryLog.setSkuId(skuId);
+        inventoryLog.setType(type);
+        inventoryLog.setChangeQty(changeQty);
+        inventoryLog.setBeforeStock(before);
+        inventoryLog.setAfterStock(after);
+        inventoryLog.setBizType(bizType);
+        inventoryLog.setBizNo(bizNo);
+        inventoryLog.setOperator(operator == null ? "" : operator);
+        inventoryLog.setRemark(remark == null ? "" : remark);
+        inventoryLog.setCreatedAt(LocalDateTime.now());
+        inventoryLogMapper.insert(inventoryLog);
     }
 
     private String describe(Product product, ProductSku sku) {

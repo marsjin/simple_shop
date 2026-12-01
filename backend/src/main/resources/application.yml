@@ -46,4 +46,5 @@ cors:
 
 logging:
   level:
-    com.simpleshop: info
+    # 统一由 LOG_LEVEL 环境变量覆盖；文件目录由 LOG_PATH 覆盖（见 logback-spring.xml）
+    com.simpleshop: ${LOG_LEVEL:info}

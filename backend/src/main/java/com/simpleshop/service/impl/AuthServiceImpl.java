@@ -9,6 +9,7 @@ import com.simpleshop.mapper.AdminMapper;
 import com.simpleshop.mapper.UserMapper;
 import com.simpleshop.service.AuthService;
 import com.simpleshop.service.PermissionService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+@Slf4j
 @Service
 public class AuthServiceImpl implements AuthService {
 
@@ -45,6 +47,7 @@ public class AuthServiceImpl implements AuthService {
     @Override
     public String sendCode(String phone) {
         checkPhone(phone);
+        log.info("发送验证码 phone={}", maskPhone(phone));
         return DEV_CODE;
     }
 
@@ -55,6 +58,7 @@ public class AuthServiceImpl implements AuthService {
             throw new BizException("请输入验证码");
         }
         if (!DEV_CODE.equals(code)) {
+            log.warn("用户登录失败 phone={} reason=验证码错误", maskPhone(phone));
             throw new BizException("验证码错误");
         }
         User user = userMapper.selectOne(new LambdaQueryWrapper<User>().eq(User::getPhone, phone));
@@ -70,12 +74,14 @@ public class AuthServiceImpl implements AuthService {
             userMapper.insert(user);
         } else {
             if (user.getStatus() != null && user.getStatus() == 0) {
+                log.warn("用户登录失败 phone={} reason=账号已禁用", maskPhone(phone));
                 throw new BizException(403, "该账号已被禁用");
             }
             user.setLastLoginAt(now);
             user.setUpdatedAt(now);
             userMapper.updateById(user);
         }
+        log.info("用户登录成功 userId={} phone={}", user.getId(), maskPhone(phone));
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.createUserToken(user.getId()));
         data.put("user", userInfo(user));
@@ -89,9 +95,11 @@ public class AuthServiceImpl implements AuthService {
         }
         Admin admin = adminMapper.selectOne(new LambdaQueryWrapper<Admin>().eq(Admin::getUsername, username));
         if (admin == null || !passwordEncoder.matches(password, admin.getPassword())) {
+            log.warn("管理员登录失败 username={} reason=用户名或密码错误", username);
             throw new BizException("用户名或密码错误");
         }
         if (admin.getStatus() != null && admin.getStatus() == 0) {
+            log.warn("管理员登录失败 username={} reason=账号已禁用", username);
             throw new BizException(403, "该账号已被禁用");
         }
         LocalDateTime now = LocalDateTime.now();
@@ -104,6 +112,7 @@ public class AuthServiceImpl implements AuthService {
         adminInfo.put("name", admin.getName());
         adminInfo.put("status", admin.getStatus());
 
+        log.info("管理员登录成功 adminId={} username={}", admin.getId(), admin.getUsername());
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("token", jwtUtil.createAdminToken(admin.getId()));
         data.put("admin", adminInfo);
@@ -134,5 +143,12 @@ public class AuthServiceImpl implements AuthService {
         if (!StringUtils.hasText(phone) || !phone.trim().matches("^1\\d{10}$")) {
             throw new BizException("请输入正确的手机号");
         }
+    }
+
+    private String maskPhone(String phone) {
+        if (phone == null || phone.length() != 11) {
+            return "-";
+        }
+        return phone.substring(0, 3) + "****" + phone.substring(7);
     }
 }
