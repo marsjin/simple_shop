@@ -1,0 +1,28 @@
+# ===== Python 字节码缓存 =====
+__pycache__/
+*.py[cod]
+*$py.class
+
+# ===== 测试 / 覆盖率产物 =====
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# ===== 虚拟环境 =====
+.venv/
+venv/
+env/
+ENV/
+
+# ===== 打包 / 安装产物 =====
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# ===== 本地配置与密钥 =====
+.env
+.env.*
+!.env.example
