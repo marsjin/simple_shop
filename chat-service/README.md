@@ -13,6 +13,8 @@ chat-service/
 │   ├── backend_client.py  只读 HTTP 客户端：JWT 透传 + X-Caller + 写操作拦截
 │   ├── renderer.py        占位符取数、derive 规则、fallback/handoff
 │   ├── models.py          请求/响应模型
+│   ├── logging_config.py  app.log / access.log 分离、traceId 注入
+│   ├── access_log.py      ASGI 访问日志中间件（脱敏 + 截断）
 │   └── main.py            FastAPI 路由：health / hot / message
 ├── tests/
 │   ├── test_matcher.py    39 条问法 + 全量 alias 自测（8 项）
@@ -46,13 +48,16 @@ docker build -t simple-shop-chat-service chat-service
 | `BACKEND_URL` | `http://backend:8080` | 现有 Spring Boot 地址 |
 | `MATCH_THRESHOLD` | `55` | 命中阈值，低于此值转人工兜底 |
 | `HOST` / `PORT` | `0.0.0.0` / `8000` | 监听地址 |
+| `LOG_LEVEL` | `INFO` | 日志级别，生产可设 `warn` |
+| `LOG_PATH` | `<chat-service>/logs` | 日志目录 |
+| `HTTPX_LOG_LEVEL` | `WARNING` | httpx 依赖日志降噪 |
 
 ## 自测
 
 共 22 项，`test_matcher.py` 只需标准库，`test_renderer.py` 需要 httpx：
 
 ```bash
-python3 -m unittest discover -s chat-service/tests -v
+PYTHONPATH=chat-service python3 -m unittest discover -s chat-service/tests -v
 ```
 
 验收点：
@@ -79,6 +84,14 @@ python3 -m unittest discover -s chat-service/tests -v
 
 响应关键字段：`reply`、`matchedId`、`score`、`handoff`、`handoffReason`、`quickReplies`、`needLogin`、`rendered`。动态条目渲染成功后 `rendered=true`；数据不可用时 `rendered=false` 且 `handoff=true`，回复不带花括号占位符。
 
+## 日志
+
+- **两类文件**：`access.log`（每次 HTTP 请求一行：方法、路径、状态码、耗时、traceId、caller、query、脱敏后的请求/响应正文）与 `app.log`（业务/异常）；两者均为 50MB 滚动、保留 30 份。
+- **串联**：请求头 `X-Trace-Id` 有值则原样使用，否则自动生成 16 位；写入上下文后，访问日志与 `main/matcher/renderer/backend_client/knowledge` 的关键节点日志带同一个 traceId。
+- **调用方**：`X-Caller` 默认 `h5`，客服引擎调后端时固定 `chatbot`，后端可据此区分来源。
+- **脱敏**：密码/token/验证码字段与 11 位手机号打码；正文截断 1000 字符；`Authorization` 头不写日志。
+- **目录**：默认 `<chat-service>/logs`，已加入 `.gitignore`；用 `LOG_PATH` 可改（容器内建议挂卷持久化）。
+
 ## 安全边界
 
 - **只读**：`assert_read_only()` 在客户端层拒绝任何非 GET 请求与 `/api/admin/` 路径；绑定表里的 `order.preview`（POST）不会被调用
@@ -98,7 +111,7 @@ python3 -m unittest discover -s chat-service/tests -v
 
 - 店主侧 16 条 admin 知识不对外；`admin.*` 绑定虽已实现规则，但 H5 不暴露
 - 无多轮上下文；compose 与 Nginx 接入已在阶段 4 完成（见下）
-- 后端 `ApiLogFilter` 尚未记录 `X-Caller`，标识先随请求发出，后端改造后可直接使用
+- 后端 `ApiLogFilter` 已记录 `X-Caller` 并用 traceId 串联（见后端日志方案）
 - 固定验证码与默认管理员密码两项风险仍未修（用户决定暂缓）
 
 ## 阶段 3 已实现（shop-web）

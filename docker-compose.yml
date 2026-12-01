@@ -74,6 +74,7 @@ services:
       # 整个 chatbot 目录只读挂载到 /app/chatbot，bindings 默认路径随之对齐
       KNOWLEDGE_DIR: /app/chatbot/knowledge
       MATCH_THRESHOLD: 55
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
       # 知识库改 JSON 后引擎按 mtime 热重载，无需重建镜像

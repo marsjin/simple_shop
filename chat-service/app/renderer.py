@@ -9,12 +9,15 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
 from .backend_client import BackendClient, BackendError
+
+logger = logging.getLogger(__name__)
 
 PLACEHOLDER_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 PATH_PARAM_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
@@ -304,6 +307,7 @@ class Renderer:
         missing: list[str] = []
         # 只处理答案真正引用的占位符：一条绑定里未被使用的字段缺失不应触发转人工。
         needed = set(PLACEHOLDER_RE.findall(entry["answer"]))
+        logger.info("开始渲染 entry=%s bindings=%s", entry["id"], self.binding_keys(entry))
 
         for key in self.binding_keys(entry):
             binding = self.bindings.get(key)
@@ -324,19 +328,22 @@ class Renderer:
             data: Any = None
             if path is None:
                 # 路径占位符缺值（订单号/商品 ID）时不发请求，避免打到字面量接口。
-                pass
+                logger.warning("路径参数缺失 key=%s endpoint=%s", key, endpoint)
             else:
                 try:
                     data = await self.client.get(path, token=token)
                 except BackendError as exc:
                     if exc.status in (401, 403):
                         # 登录态失效：不能用 fallback 拼出“0.00 元”这类假数据。
+                        logger.warning("登录态失效 key=%s status=%s", key, exc.status)
                         return RenderResult(
                             reply=LOGIN_REQUIRED_REPLY,
                             rendered=False,
                             needLogin=True,
                             handoffReason="登录状态已失效",
                         )
+                    logger.warning("动态取数失败 key=%s path=%s status=%s reason=%s",
+                                   key, path, exc.status, exc)
                     data = None
 
             for name, spec in relevant.items():
@@ -350,6 +357,8 @@ class Renderer:
                 values[name] = value or ""
 
         if missing:
+            logger.warning("渲染字段缺失 entry=%s missing=%s fallback=%s",
+                           entry["id"], missing, fallback_used)
             return RenderResult(
                 reply=HANDOFF_REPLY,
                 rendered=False,
@@ -363,4 +372,5 @@ class Renderer:
             lambda match: values.get(match.group(1), match.group(0)),
             entry["answer"],
         )
+        logger.info("渲染完成 entry=%s fallback=%s", entry["id"], fallback_used)
         return RenderResult(reply=reply, rendered=True, used_fallback=fallback_used)

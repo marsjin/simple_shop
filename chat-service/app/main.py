@@ -11,9 +11,15 @@
 from __future__ import annotations
 
 import json
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+
+from .access_log import AccessLogMiddleware, mask
+from .logging_config import setup_logging
+
+setup_logging()
 
 from .backend_client import BackendClient
 from .config import BINDINGS_FILE, HOST, KNOWLEDGE_DIR, MATCH_THRESHOLD, PORT
@@ -36,6 +42,9 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="SimpleShop Chat Service", version="0.2.0", lifespan=lifespan)
+app.add_middleware(AccessLogMiddleware)
+
+logger = logging.getLogger(__name__)
 
 LOGIN_HINT = "登录后即可查询订单相关信息，请先在「我的」页面登录。"
 MISS_HINT = "暂时没找到对应的答案，您可以换个说法，或联系客服人工处理。"
@@ -76,11 +85,18 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
     matcher = Matcher(store.entries("customer"), threshold=MATCH_THRESHOLD)
     allowed = _allowed_auth(request)
     matched = matcher.match(payload.message, domain="customer", allowed_auth=allowed)
+    logger.info(
+        "收到咨询 message=%s authenticated=%s matchedId=%s",
+        mask(payload.message),
+        "USER" in allowed,
+        matched.entry["id"] if matched else None,
+    )
 
     if matched is None and allowed == {"public"}:
         # 区分「没这个问题」和「这个问题需要登录」，避免顾客反复换说法。
         probe = matcher.match(payload.message, domain="customer")
         if probe and probe.entry.get("required_auth") == "USER":
+            logger.info("咨询需要登录 probe=%s", probe.entry["id"])
             return ChatResponse(
                 reply=LOGIN_HINT,
                 needLogin=True,
@@ -88,6 +104,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
             )
 
     if matched is None:
+        logger.info("未匹配知识条目，转人工")
         return ChatResponse(
             reply=MISS_HINT,
             handoff=True,
@@ -100,6 +117,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
     base_handoff = bool(handoff_cfg.get("enabled")) or entry.get("category") == "after_sale"
 
     if entry.get("answer_type") == "static":
+        logger.info("静态答案返回 entry=%s score=%.2f handoff=%s", entry["id"], matched.score, base_handoff)
         return ChatResponse(
             reply=entry["answer"],
             matchedId=entry["id"],
@@ -115,6 +133,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
     keys = renderer.binding_keys(entry)
     if any(key.startswith("order.") for key in keys) and "order.list" not in keys:
         if not context.get("orderNo"):
+            logger.info("订单类问题缺少订单号 entry=%s", entry["id"])
             return ChatResponse(
                 reply=ORDER_NO_HINT,
                 matchedId=entry["id"],
@@ -125,6 +144,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
                 rendered=False,
             )
     if any(key == "product.stock" for key in keys) and not context.get("productId"):
+        logger.info("库存类问题缺少商品 ID entry=%s", entry["id"])
         return ChatResponse(
             reply=PRODUCT_ID_HINT,
             matchedId=entry["id"],
@@ -139,6 +159,10 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         entry,
         context=context,
         token=request.headers.get("authorization"),
+    )
+    logger.info(
+        "动态答案返回 entry=%s rendered=%s handoff=%s needLogin=%s",
+        entry["id"], result.rendered, base_handoff or result.handoff, result.needLogin,
     )
     return ChatResponse(
         reply=result.reply,

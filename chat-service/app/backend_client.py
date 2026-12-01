@@ -9,11 +9,15 @@
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any
 
 import httpx
 
 from .config import BACKEND_URL
+
+logger = logging.getLogger(__name__)
 
 
 class BackendError(Exception):
@@ -55,14 +59,20 @@ class BackendClient:
         if token:
             headers["Authorization"] = token
 
+        start = time.perf_counter()
         try:
             response = await self._client.get(safe_path, headers=headers)
         except httpx.HTTPError as exc:
+            logger.error("后端调用失败 GET %s %dms error=%s", safe_path,
+                         int((time.perf_counter() - start) * 1000), exc)
             raise BackendError("后端服务暂时不可用") from exc
 
+        duration_ms = int((time.perf_counter() - start) * 1000)
         if response.status_code in (401, 403):
+            logger.warning("后端鉴权失败 GET %s %dms status=%s", safe_path, duration_ms, response.status_code)
             raise BackendError("登录状态已失效", status=response.status_code)
         if response.status_code >= 400:
+            logger.warning("后端调用异常 GET %s %dms status=%s", safe_path, duration_ms, response.status_code)
             raise BackendError("查询失败", status=response.status_code)
 
         try:
@@ -76,6 +86,8 @@ class BackendClient:
         # 必须把 401/403 映射到 status，渲染层才能给出登录引导而非假数据。
         code = body.get("code")
         if code != 0:
+            logger.warning("后端业务失败 GET %s %dms code=%s msg=%s",
+                           safe_path, duration_ms, code, str(body.get("msg") or "")[:100])
             try:
                 auth_status = int(code)
             except (TypeError, ValueError):
@@ -84,4 +96,5 @@ class BackendClient:
                 str(body.get("msg") or "查询失败"),
                 status=auth_status if auth_status in (401, 403) else None,
             )
+        logger.info("后端调用成功 GET %s %dms status=%s", safe_path, duration_ms, response.status_code)
         return body.get("data")

@@ -11,9 +11,12 @@
 
 from __future__ import annotations
 
+import logging
 import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+
+logger = logging.getLogger(__name__)
 
 PRIORITY_RANK = {"P0": 0, "P1": 1, "P2": 2}
 
@@ -107,8 +110,14 @@ class Matcher:
 
         limit = self.threshold if threshold is None else threshold
         if best is None or best[0][0] < limit:
+            logger.debug("知识匹配未命中 threshold=%.2f", limit)
             return None
 
+        logger.info(
+            "知识匹配命中 id=%s score=%.2f phrase=%s runner_up=%s",
+            best[1]["id"], best[0][0], best[2],
+            second[1]["id"] if second else None,
+        )
         return MatchResult(
             entry=best[1],
             score=best[0][0],

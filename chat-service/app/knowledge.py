@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import threading
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 KNOWLEDGE_FILES = ("customer.json", "admin.json")
 
@@ -22,12 +25,17 @@ class KnowledgeStore:
         if cached and cached[0] == mtime:
             return cached[1]
 
-        data = json.loads(path.read_text(encoding="utf-8"))
-        entries = data["entries"]
-        for entry in entries:
-            if entry.get("domain") != data["domain"]:
-                raise ValueError(f"{filename}: {entry['id']} domain 不一致")
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            entries = data["entries"]
+            for entry in entries:
+                if entry.get("domain") != data["domain"]:
+                    raise ValueError(f"{filename}: {entry['id']} domain 不一致")
+        except Exception:
+            logger.error("知识库加载失败 file=%s", filename, exc_info=True)
+            raise
         self._cache[filename] = (mtime, entries)
+        logger.info("知识库加载完成 file=%s entries=%d", filename, len(entries))
         return entries
 
     def entries(self, domain: str | None = None) -> list[dict]:
