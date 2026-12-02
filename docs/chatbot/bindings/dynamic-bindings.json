@@ -93,12 +93,63 @@
       }
     },
     "order.list": {
-      "description": "当前登录用户的订单列表",
+      "description": "当前登录用户最近 20 笔订单（后端按用户过滤，无需订单号）",
       "source": "api",
-      "endpoint": "GET /api/orders?status={status}&page=1&size=20",
+      "endpoint": "GET /api/orders?page=1&size=20",
       "auth": "USER",
       "placeholders": {
-        "status": { "from": "用户问题解析出的订单状态，未指定则不传" }
+        "count": { "path": "total", "derive": "直接取 total", "fallback": 0 },
+        "recent": { "path": "list", "derive": "最近订单号与状态，最多 5 笔", "fallback": "暂无订单" },
+        "pending": { "path": "list", "derive": "统计 status=0 待付款笔数", "fallback": 0 },
+        "to_ship": { "path": "list", "derive": "统计 status=2 待发货笔数", "fallback": 0 },
+        "unshipped_items": { "path": "list", "derive": "待付款/待发货订单的商品与状态，最多 6 笔", "fallback": "暂无待付款或待发货订单" }
+      }
+    },
+    "category.list": {
+      "description": "在售且展示在导航的商品分类（后端已过滤）",
+      "source": "api",
+      "endpoint": "GET /api/categories",
+      "auth": "public",
+      "placeholders": {
+        "count": { "path": "$", "derive": "返回分类数量", "fallback": 0 },
+        "items": { "path": "$", "derive": "分类名称列表，最多 10 个", "fallback": "暂无分类" }
+      }
+    },
+    "category.products": {
+      "description": "指定分类下的在售商品（先从分类列表按名称解析 ID，再查商品列表）",
+      "source": "api",
+      "endpoint": "GET /api/products?categoryId={categoryId}&page=1&size=20",
+      "auth": "public",
+      "lookup": {
+        "endpoint": "GET /api/categories",
+        "match_field": "name",
+        "id_field": "id",
+        "context_param": "categoryId"
+      },
+      "placeholders": {
+        "category_name": { "from": "从用户问题中识别的分类名", "fallback": "未指定分类" },
+        "count": { "path": "total", "derive": "直接取 total", "fallback": 0 },
+        "items": { "path": "list", "derive": "商品名列表，最多 10 个", "fallback": "请在问题里写明分类名称，例如「咖啡豆分类下有哪些商品」" }
+      }
+    },
+    "cart.items": {
+      "description": "当前用户购物车条目",
+      "source": "api",
+      "endpoint": "GET /api/cart",
+      "auth": "USER",
+      "placeholders": {
+        "count": { "path": "count", "fallback": 0 },
+        "items": { "path": "items", "derive": "商品名（规格）× 数量，最多 10 个", "fallback": "暂无商品" }
+      }
+    },
+    "user.profile": {
+      "description": "当前登录用户的账号资料（手机号打码）",
+      "source": "api",
+      "endpoint": "GET /api/user/profile",
+      "auth": "USER",
+      "placeholders": {
+        "nickname": { "path": "nickname", "fallback": "顾客" },
+        "phone": { "path": "phone", "derive": "手机号打码显示" }
       }
     },
     "order.preview": {

@@ -29,12 +29,12 @@ class MatcherTest(unittest.TestCase):
         cls.matcher = Matcher(cls.entries, threshold=55)
 
     def test_catalog_integrity(self) -> None:
-        self.assertEqual(len(self.entries), 39)
-        self.assertEqual(len(self.by_id), 39)
+        self.assertEqual(len(self.entries), 45)
+        self.assertEqual(len(self.by_id), 45)
         domains = {}
         for entry in self.entries:
             domains[entry["domain"]] = domains.get(entry["domain"], 0) + 1
-        self.assertEqual(domains, {"customer": 23, "admin": 16})
+        self.assertEqual(domains, {"customer": 29, "admin": 16})
 
     def test_every_question_matches_itself(self) -> None:
         failures = []
@@ -107,6 +107,21 @@ class MatcherTest(unittest.TestCase):
         self.assertEqual(normalize("怎么付款？，"), normalize("怎么付款"))
         self.assertEqual(normalize("微信支付"), normalize("微信支付"))
         self.assertEqual(phrase_score(normalize("运费怎么算"), normalize("运费怎么算")), 100.0)
+
+    def test_wildcard_pattern_matches_both_word_orders(self) -> None:
+        for question in ("手冲咖啡 分类有哪些商品", "分类手冲咖啡 有哪些商品"):
+            with self.subTest(question=question):
+                result = self.matcher.match(
+                    question, domain="customer", allowed_auth={"public", "USER"}
+                )
+                self.assertIsNotNone(result)
+                self.assertEqual(result.entry["id"], "C-SHOP-005")
+
+        # 通配不能反过来把「商品分类列表」的问法抢走。
+        result = self.matcher.match(
+            "有哪些商品分类", domain="customer", allowed_auth={"public", "USER"}
+        )
+        self.assertEqual(result.entry["id"], "C-SHOP-004")
 
 
 if __name__ == "__main__":

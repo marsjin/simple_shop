@@ -24,7 +24,7 @@ setup_logging()
 from .backend_client import BackendClient
 from .config import BINDINGS_FILE, HOST, KNOWLEDGE_DIR, MATCH_THRESHOLD, PORT
 from .knowledge import KnowledgeStore
-from .matcher import Matcher
+from .matcher import MatchResult, Matcher
 from .models import ChatRequest, ChatResponse, HotItem
 from .renderer import Renderer
 
@@ -82,7 +82,8 @@ def hot() -> dict:
 
 @app.post("/chat-api/message")
 async def message(payload: ChatRequest, request: Request) -> ChatResponse:
-    matcher = Matcher(store.entries("customer"), threshold=MATCH_THRESHOLD)
+    entries = store.entries("customer")
+    matcher = Matcher(entries, threshold=MATCH_THRESHOLD)
     allowed = _allowed_auth(request)
     matched = matcher.match(payload.message, domain="customer", allowed_auth=allowed)
 
@@ -100,6 +101,27 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         logger.info("咨询出参 response=%s", mask(resp.model_dump_json()))
         return resp
 
+    bare_order_fallback = False
+    if matched is None:
+        # 裸订单号兜底：只发订单号没有知识条目里的问法，匹配器打不出分。
+        # 复用渲染层的提取规则，保证「消息里的订单号」与渲染取数用同一个值。
+        order_no = Renderer.prepare_context(payload.message).get("orderNo")
+        order_entry = next(
+            (e for e in entries if e.get("id") == "C-ORD-001" and e.get("status") == "published"),
+            None,
+        ) if order_no else None
+        if order_entry:
+            if "USER" not in allowed:
+                logger.info("咨询需要登录 probe=C-ORD-001 reason=消息含订单号")
+                return finish(ChatResponse(
+                    reply=LOGIN_HINT,
+                    needLogin=True,
+                    quickReplies=_hot_questions(),
+                ))
+            # 没有问法可打分，score 保持 null，不伪造匹配分。
+            matched = MatchResult(entry=order_entry, score=0.0, matched_phrase="消息中的订单号")
+            bare_order_fallback = True
+            logger.info("裸订单号兜底命中 id=C-ORD-001")
 
     if matched is None and allowed == {"public"}:
         # 区分「没这个问题」和「这个问题需要登录」，避免顾客反复换说法。
@@ -121,6 +143,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
             quickReplies=_hot_questions(),
         ))
 
+    response_score = None if bare_order_fallback else round(matched.score, 2)
     entry = matched.entry
     handoff_cfg = entry.get("handoff") or {}
     base_handoff = bool(handoff_cfg.get("enabled")) or entry.get("category") == "after_sale"
@@ -130,7 +153,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         return finish(ChatResponse(
             reply=entry["answer"],
             matchedId=entry["id"],
-            score=round(matched.score, 2),
+            score=response_score,
             handoff=base_handoff,
             handoffReason=handoff_cfg.get("reason"),
             quickReplies=_hot_questions(),
@@ -146,7 +169,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
             return finish(ChatResponse(
                 reply=ORDER_NO_HINT,
                 matchedId=entry["id"],
-                score=round(matched.score, 2),
+                score=response_score,
                 handoff=True,
                 handoffReason="缺少订单号",
                 quickReplies=_hot_questions(),
@@ -157,7 +180,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         return finish(ChatResponse(
             reply=PRODUCT_ID_HINT,
             matchedId=entry["id"],
-            score=round(matched.score, 2),
+            score=response_score,
             handoff=True,
             handoffReason="缺少商品 ID",
             quickReplies=_hot_questions(),
@@ -168,6 +191,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         entry,
         context=context,
         token=request.headers.get("authorization"),
+        message=payload.message,
     )
     logger.info(
         "动态答案返回 entry=%s rendered=%s handoff=%s needLogin=%s",
@@ -176,7 +200,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
     return finish(ChatResponse(
         reply=result.reply,
         matchedId=entry["id"],
-        score=round(matched.score, 2),
+        score=response_score,
         handoff=base_handoff or result.handoff,
         handoffReason=handoff_cfg.get("reason") or result.handoffReason,
         quickReplies=_hot_questions(),

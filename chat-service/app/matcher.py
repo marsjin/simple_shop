@@ -21,14 +21,15 @@ logger = logging.getLogger(__name__)
 PRIORITY_RANK = {"P0": 0, "P1": 1, "P2": 2}
 
 # 标点、空白、符号一律不参与匹配；中文、字母、数字保留。
-def normalize(text: str) -> str:
+def normalize(text: str, keep_wildcard: bool = False) -> str:
     if not text:
         return ""
     folded = unicodedata.normalize("NFKC", text).lower()
     return "".join(
         ch
         for ch in folded
-        if not ch.isspace() and not unicodedata.category(ch).startswith("P")
+        if not ch.isspace()
+        and ((keep_wildcard and ch == "*") or not unicodedata.category(ch).startswith("P"))
     )
 
 
@@ -42,6 +43,21 @@ def phrase_score(query: str, phrase: str) -> float:
         short, long = (query, phrase) if len(query) <= len(phrase) else (phrase, query)
         return 70.0 + 20.0 * len(short) / len(long)
     return 65.0 * SequenceMatcher(None, query, phrase).ratio()
+
+
+def pattern_score(query: str, pattern: str) -> float:
+    """带 * 的通配片段：各段按顺序出现即命中，按字面字符占比给分。"""
+    parts = [part for part in pattern.split("*") if part]
+    if not parts or not query:
+        return 0.0
+    pos = 0
+    for part in parts:
+        idx = query.find(part, pos)
+        if idx < 0:
+            return 0.0
+        pos = idx + len(part)
+    literal = sum(len(part) for part in parts)
+    return 70.0 + 20.0 * literal / len(query)
 
 
 @dataclass(frozen=True)
@@ -58,13 +74,24 @@ class Matcher:
 
     def __init__(self, entries: list[dict], threshold: float = 55.0):
         self.threshold = threshold
-        self._index: list[tuple[dict, list[tuple[str, str]]]] = []
+        self._index: list[
+            tuple[dict, list[tuple[str, str]], list[tuple[str, str]]]
+        ] = []
         for entry in entries:
             if entry.get("status") != "published":
                 continue
             phrases = [entry["question"], *(entry.get("aliases") or [])]
+            patterns = [
+                (raw, normalize(raw, keep_wildcard=True))
+                for raw in (entry.get("match_patterns") or [])
+                if normalize(raw, keep_wildcard=True)
+            ]
             self._index.append(
-                (entry, [(raw, normalize(raw)) for raw in phrases if normalize(raw)])
+                (
+                    entry,
+                    [(raw, normalize(raw)) for raw in phrases if normalize(raw)],
+                    patterns,
+                )
             )
 
     @property
@@ -86,7 +113,7 @@ class Matcher:
 
         best = None
         second = None
-        for entry, phrases in self._index:
+        for entry, phrases, patterns in self._index:
             if domain and entry.get("domain") != domain:
                 continue
             if allowed_auth is not None and entry.get("required_auth") not in allowed_auth:
@@ -96,6 +123,10 @@ class Matcher:
             top_phrase = ""
             for raw, normalized in phrases:
                 score = phrase_score(query, normalized)
+                if score > top_score:
+                    top_score, top_phrase = score, raw
+            for raw, pattern in patterns:
+                score = pattern_score(query, pattern)
                 if score > top_score:
                     top_score, top_phrase = score, raw
             if top_score <= 0:
