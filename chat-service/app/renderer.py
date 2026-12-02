@@ -154,8 +154,17 @@ def _order_items(data: Any, _ctx: dict) -> str | None:
 
 
 def _product_specs(data: Any, _ctx: dict) -> str | None:
-    specs = [row.get("specText") for row in _rows(data) if row.get("specText")]
-    return "、".join(str(spec) for spec in specs[:10]) or None
+    rows = _rows(data)
+    if not rows:
+        return None
+    # 单规格商品（specType=0）的 SKU specText 为空串，前端商品详情展示为「默认规格」，
+    # 客服沿用同一文案；否则该占位符无值且无 fallback，会把整条答案误判为实时数据不可用。
+    specs: list[str] = []
+    for row in rows:
+        text = _stringify(row.get("specText")) or "默认规格"
+        if text not in specs:
+            specs.append(text)
+    return "、".join(specs[:10]) or None
 
 
 def _product_stock(data: Any, ctx: dict) -> str | None:

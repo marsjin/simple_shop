@@ -159,6 +159,40 @@ class RendererTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result.handoff)
         self.assertNotIn("{", result.reply)
 
+    async def test_single_spec_product_renders_default_spec(self) -> None:
+        """specType=0 的商品 SKU specText 为空，应按前端文案渲染为「默认规格」。"""
+        payload = {
+            "name": "桂花乌龙 50g",
+            "specType": 0,
+            "skus": [{"specText": "", "price": 68.0, "stock": 20}],
+        }
+        client = FakeClient({"/api/products/1045": payload})
+        result = await self.renderer(client).render(
+            self.entries["C-PROD-002"], context={"productId": 1045}
+        )
+        self.assertTrue(result.rendered)
+        self.assertFalse(result.handoff)
+        self.assertEqual(result.missing, [])
+        self.assertIn("桂花乌龙 50g", result.reply)
+        self.assertIn("默认规格", result.reply)
+        self.assertNotIn("{", result.reply)
+
+    async def test_multi_spec_product_renders_all_specs(self) -> None:
+        payload = {
+            "name": "大豆蜡旅行蜡烛 60g",
+            "specType": 1,
+            "skus": [
+                {"specText": "白茶", "price": 39.0, "stock": 2},
+                {"specText": "鼠尾草", "price": 39.0, "stock": 5},
+            ],
+        }
+        client = FakeClient({"/api/products/1005": payload})
+        result = await self.renderer(client).render(
+            self.entries["C-PROD-002"], context={"productId": "1005"}
+        )
+        self.assertTrue(result.rendered)
+        self.assertIn("白茶、鼠尾草", result.reply)
+
     async def test_product_id_replaces_path_placeholder(self) -> None:
         """{id} 占位符必须用 context.productId 替换，不能发出字面量路径。"""
         payload = {
