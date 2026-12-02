@@ -3,11 +3,25 @@ import { ref, computed, nextTick, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { sendChatMessage, getHotQuestions } from '@/api/chat'
 import { getPublicSettings } from '@/api/setting'
+import { useUserStore } from '@/stores/user'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 const orderNo = computed(() => String(route.query.orderNo || ''))
 const productId = computed(() => String(route.query.productId || ''))
+const displayName = computed(() => userStore.user?.nickname || '')
+
+// 返回：优先回到进入客服页的来源页；来源缺失或来自登录页则回商城首页
+function goBack() {
+  const from = sessionStorage.getItem('chatFrom') || ''
+  sessionStorage.removeItem('chatFrom')
+  if (from && from !== '/login' && !from.startsWith('/login?')) {
+    router.replace(from)
+  } else {
+    router.replace('/')
+  }
+}
 
 const messages = ref([])
 const input = ref('')
@@ -84,7 +98,11 @@ onMounted(async () => {
 
 <template>
   <div class="page chat-page">
-    <van-nav-bar title="智能客服" left-arrow fixed placeholder @click-left="router.back()" />
+    <van-nav-bar title="智能客服" left-arrow fixed placeholder @click-left="goBack">
+      <template #right>
+        <span v-if="displayName" class="nav-user">{{ displayName }}</span>
+      </template>
+    </van-nav-bar>
 
     <div ref="listRef" class="msg-list">
       <div v-for="(message, index) in messages" :key="index" class="msg-row" :class="message.role">
@@ -148,6 +166,15 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.nav-user {
+  font-size: 13px;
+  color: #66706c;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .chat-page {
   padding-bottom: calc(72px + env(safe-area-inset-bottom));
 }

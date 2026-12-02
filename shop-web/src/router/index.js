@@ -88,10 +88,14 @@ const router = createRouter({
 })
 
 // 登录守卫：未登录进入下单相关页面时带上回跳地址
-router.beforeEach((to) => {
+router.beforeEach((to, from) => {
   const userStore = useUserStore()
   if (to.meta.auth && !userStore.isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  // 记录进入客服页的来源，供客服页返回按钮使用（TabBar 为 replace 进入，无浏览器历史）
+  if (to.path === '/chat' && from.path !== '/chat') {
+    sessionStorage.setItem('chatFrom', from.fullPath)
   }
   return true
 })
