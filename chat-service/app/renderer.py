@@ -62,6 +62,8 @@ class RenderResult:
     used_fallback: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
     needLogin: bool = False
+    # 取数过程中拿到的事实（如首条分类/商品的名称与 ID），仅用于生成后续快捷问题。
+    facts: dict[str, Any] = field(default_factory=dict)
 
 
 def _rows(data: Any) -> list[dict]:
@@ -329,6 +331,43 @@ DERIVE_FUNCS: dict[str, Callable[[Any, dict], Any]] = {
 }
 
 
+def _first_category(data: Any, _ctx: dict) -> dict[str, Any]:
+    rows = _rows(data)
+    if not rows:
+        return {}
+    row = rows[0]
+    return {
+        key: value
+        for key, value in (
+            ("firstCategoryName", row.get("name")),
+            ("firstCategoryId", row.get("id")),
+        )
+        if value is not None
+    }
+
+
+def _first_product(data: Any, _ctx: dict) -> dict[str, Any]:
+    rows = _rows(data)
+    if not rows:
+        return {}
+    row = rows[0]
+    return {
+        key: value
+        for key, value in (
+            ("firstProductName", row.get("name")),
+            ("firstProductId", row.get("id")),
+        )
+        if value is not None
+    }
+
+
+# 绑定键 → 事实提取规则。只记录生成后续快捷问题所需的最小字段。
+FACTS_FUNCS: dict[str, Callable[[Any, dict], dict[str, Any]]] = {
+    "category.list": _first_category,
+    "category.products": _first_product,
+}
+
+
 class Renderer:
     def __init__(self, bindings: dict[str, Any] | str | Path, client: BackendClient):
         if isinstance(bindings, (str, Path)):
@@ -398,6 +437,7 @@ class Renderer:
     ) -> RenderResult:
         ctx = dict(context or {})
         values: dict[str, str] = {}
+        facts: dict[str, Any] = {}
         fallback_used: list[str] = []
         missing: list[str] = []
         # 只处理答案真正引用的占位符：一条绑定里未被使用的字段缺失不应触发转人工。
@@ -464,10 +504,16 @@ class Renderer:
                             rendered=False,
                             needLogin=True,
                             handoffReason="登录状态已失效",
+                            facts=facts,
                         )
                     logger.warning("动态取数失败 key=%s path=%s status=%s reason=%s",
                                    key, path, exc.status, exc)
                     data = None
+
+            if data is not None:
+                fact_func = FACTS_FUNCS.get(key)
+                if fact_func:
+                    facts.update(fact_func(data, ctx) or {})
 
             for name, spec in relevant.items():
                 value = _stringify(self._resolve(key, name, spec, data, ctx))
@@ -489,6 +535,7 @@ class Renderer:
                 handoffReason="实时数据不可用",
                 used_fallback=fallback_used,
                 missing=missing,
+                facts=facts,
             )
 
         reply = PLACEHOLDER_RE.sub(
@@ -496,4 +543,4 @@ class Renderer:
             entry["answer"],
         )
         logger.info("渲染完成 entry=%s fallback=%s", entry["id"], fallback_used)
-        return RenderResult(reply=reply, rendered=True, used_fallback=fallback_used)
+        return RenderResult(reply=reply, rendered=True, used_fallback=fallback_used, facts=facts)

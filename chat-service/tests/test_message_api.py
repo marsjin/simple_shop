@@ -65,13 +65,17 @@ ORDER_LIST = {
 
 class MessageApiTest(unittest.TestCase):
     def _post(self, backend, message: str, auth: bool = True):
+        return self._post_with_context(backend, message, {}, auth)
+
+    def _post_with_context(self, backend, message: str, context: dict, auth: bool = True):
         from fastapi.testclient import TestClient
 
         with TestClient(app) as client:
             app.state.backend = backend
             headers = {"Authorization": "Bearer test-token"} if auth else {}
             return client.post(
-                "/chat-api/message", headers=headers, json={"message": message, "context": {}}
+                "/chat-api/message", headers=headers,
+                json={"message": message, "context": context},
             )
 
     def test_bare_order_number_routes_to_order_progress(self) -> None:
@@ -243,6 +247,73 @@ class MessageApiTest(unittest.TestCase):
                 self.assertEqual(body["matchedId"], "C-SHOP-005")
                 self.assertIn("「手冲咖啡」分类下在售商品共 1 件", body["reply"])
                 self.assertIn("手冲入门礼盒", body["reply"])
+
+    def test_category_list_follow_up_uses_first_category_name(self) -> None:
+        backend = MappingBackend({
+            "/api/categories": [
+                {"id": 1, "name": "手冲咖啡"},
+                {"id": 2, "name": "香氛蜡烛"},
+            ]
+        })
+        body = self._post(backend, "有哪些商品分类", auth=False).json()
+        self.assertEqual(body["quickReplies"][0], "手冲咖啡分类下有哪些商品")
+        self.assertEqual(body["quickReplyContexts"][0], {})
+        self.assertEqual(len(body["quickReplies"]), len(body["quickReplyContexts"]))
+
+    def test_category_products_follow_up_carries_product_id(self) -> None:
+        backend = MappingBackend({
+            "/api/categories": [{"id": 2101, "name": "咖啡豆"}],
+            "/api/products?categoryId=2101&page=1&size=20": {
+                "total": 1,
+                "list": [{"id": 1005, "name": "云南日晒小粒咖啡豆 250g"}],
+            },
+        })
+        body = self._post(backend, "咖啡豆分类下有哪些商品", auth=False).json()
+        self.assertEqual(body["quickReplies"][0], "云南日晒小粒咖啡豆 250g还有货吗？")
+        self.assertEqual(body["quickReplyContexts"][0], {"productId": 1005})
+        self.assertTrue(any("有哪些商品分类" in q for q in body["quickReplies"]))
+
+    def test_follow_up_question_with_carried_context_queries_stock(self) -> None:
+        backend = MappingBackend({
+            "/api/products/1005": {
+                "id": 1005,
+                "name": "云南日晒小粒咖啡豆 250g",
+                "price": 68.0,
+                "stock": 20,
+                "specType": 0,
+                "specOptions": [],
+                "skus": [{"specText": "", "price": 68.0, "stock": 20}],
+            }
+        })
+        body = self._post_with_context(
+            backend, "云南日晒小粒咖啡豆 250g还有货吗？", {"productId": 1005}, auth=False,
+        ).json()
+        self.assertEqual(body["matchedId"], "C-PROD-003")
+        self.assertTrue(body["rendered"])
+        self.assertIn("库存 20 件", body["reply"])
+        self.assertEqual(backend.calls, ["/api/products/1005"])
+
+    def test_follow_up_falls_back_when_fact_missing(self) -> None:
+        backend = MappingBackend({
+            "/api/categories": [{"id": 2101, "name": "咖啡豆"}],
+            "/api/products?categoryId=2101&page=1&size=20": {
+                "total": 1,
+                "list": [{"name": "无 ID 的展示商品"}],
+            },
+        })
+        body = self._post(backend, "咖啡豆分类下有哪些商品", auth=False).json()
+        # 事实不足时跳过带商品名的推荐，再用固定列表补足到 4 条。
+        self.assertNotIn("无 ID 的展示商品还有货吗？", body["quickReplies"])
+        self.assertEqual(len(body["quickReplies"]), 4)
+        self.assertEqual(body["quickReplies"][0], "有哪些商品分类？")
+        self.assertEqual(body["quickReplyContexts"][0], {})
+
+    def test_anonymous_order_follow_ups_exclude_user_entries(self) -> None:
+        backend = FakeBackend()
+        body = self._post(backend, "我的订单到哪一步了", auth=False).json()
+        self.assertTrue(body["needLogin"])
+        self.assertNotIn("怎么查物流单号？", body["quickReplies"])
+        self.assertEqual(body["quickReplies"][0], "怎么付款？支持微信还是支付宝？")
 
 
 if __name__ == "__main__":

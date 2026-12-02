@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -65,6 +66,86 @@ def _hot_questions() -> list[str]:
     ]
 
 
+_FOLLOWUP_VAR_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
+MAX_QUICK_REPLIES = 4
+
+
+def _quick_replies(
+    entry: dict | None,
+    facts: dict | None,
+    allowed: set[str],
+) -> tuple[list[str], list[dict]]:
+    """按命中条目生成后续问题；未配置或事实不足时回退固定 P0 列表。
+
+    返回两个等长数组：问题文本与点击时带入的 context。模板占位符只能取
+    渲染事实，缺失即跳过该推荐，避免生成点了却答非所问的问题。
+    """
+    facts = facts or {}
+    default = _hot_questions()[:MAX_QUICK_REPLIES]
+    if not entry:
+        return default, [{} for _ in default]
+
+    by_id = {item["id"]: item for item in store.entries("customer")}
+    questions: list[str] = []
+    contexts: list[dict] = []
+    for item in entry.get("follow_ups") or []:
+        if isinstance(item, str):
+            ref_id, template, ctx_spec = item, None, {}
+        else:
+            ref_id = item.get("id")
+            template = item.get("template")
+            ctx_spec = item.get("context") or {}
+        ref = by_id.get(ref_id)
+        if not ref or ref_id == entry["id"] or ref.get("status") != "published":
+            continue
+        if ref.get("required_auth") == "USER" and "USER" not in allowed:
+            continue
+
+        unresolved = False
+
+        def fill(match: re.Match) -> str:
+            nonlocal unresolved
+            value = facts.get(match.group(1))
+            if value is None or value == "":
+                unresolved = True
+                return ""
+            return str(value)
+
+        question = _FOLLOWUP_VAR_RE.sub(fill, template or ref["question"])
+        if unresolved:
+            continue
+
+        ctx_out: dict = {}
+        for key, value in ctx_spec.items():
+            if isinstance(value, str):
+                var = _FOLLOWUP_VAR_RE.fullmatch(value)
+                if var:
+                    fact_value = facts.get(var.group(1))
+                    if fact_value is None or fact_value == "":
+                        unresolved = True
+                        break
+                    value = fact_value
+            ctx_out[key] = value
+        if unresolved or question in questions:
+            continue
+
+        questions.append(question)
+        contexts.append(ctx_out)
+        if len(questions) >= MAX_QUICK_REPLIES:
+            break
+
+    # 事实不足导致有效推荐偏少时用固定列表补足，避免只剩一两个标签。
+    for question in default:
+        if len(questions) >= MAX_QUICK_REPLIES:
+            break
+        if question not in questions:
+            questions.append(question)
+            contexts.append({})
+
+    logger.info("快捷问题生成 entry=%s questions=%s", entry["id"], questions)
+    return questions, contexts
+
+
 @app.get("/chat-api/health")
 def health() -> dict:
     return {"status": "ok", "entries": len(store.entries())}
@@ -101,6 +182,9 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         logger.info("咨询出参 response=%s", mask(resp.model_dump_json()))
         return resp
 
+    # 未匹配/需登录场景用固定 P0 列表；命中条目后在下方按条目与渲染事实重算。
+    quick_replies, quick_reply_contexts = _quick_replies(None, None, allowed)
+
     bare_order_fallback = False
     if matched is None:
         # 裸订单号兜底：只发订单号没有知识条目里的问法，匹配器打不出分。
@@ -116,7 +200,8 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
                 return finish(ChatResponse(
                     reply=LOGIN_HINT,
                     needLogin=True,
-                    quickReplies=_hot_questions(),
+                    quickReplies=quick_replies,
+                    quickReplyContexts=quick_reply_contexts,
                 ))
             # 没有问法可打分，score 保持 null，不伪造匹配分。
             matched = MatchResult(entry=order_entry, score=0.0, matched_phrase="消息中的订单号")
@@ -131,7 +216,8 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
             return finish(ChatResponse(
                 reply=LOGIN_HINT,
                 needLogin=True,
-                quickReplies=_hot_questions(),
+                quickReplies=quick_replies,
+                quickReplyContexts=quick_reply_contexts,
             ))
 
     if matched is None:
@@ -140,11 +226,13 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
             reply=MISS_HINT,
             handoff=True,
             handoffReason="未匹配到相关问题",
-            quickReplies=_hot_questions(),
+            quickReplies=quick_replies,
+            quickReplyContexts=quick_reply_contexts,
         ))
 
     response_score = None if bare_order_fallback else round(matched.score, 2)
     entry = matched.entry
+    quick_replies, quick_reply_contexts = _quick_replies(entry, None, allowed)
     handoff_cfg = entry.get("handoff") or {}
     base_handoff = bool(handoff_cfg.get("enabled")) or entry.get("category") == "after_sale"
 
@@ -156,7 +244,8 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
             score=response_score,
             handoff=base_handoff,
             handoffReason=handoff_cfg.get("reason"),
-            quickReplies=_hot_questions(),
+            quickReplies=quick_replies,
+            quickReplyContexts=quick_reply_contexts,
             rendered=True,
         ))
 
@@ -172,7 +261,8 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
                 score=response_score,
                 handoff=True,
                 handoffReason="缺少订单号",
-                quickReplies=_hot_questions(),
+                quickReplies=quick_replies,
+                quickReplyContexts=quick_reply_contexts,
                 rendered=False,
             ))
     if any(key == "product.stock" for key in keys) and not context.get("productId"):
@@ -183,7 +273,8 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
             score=response_score,
             handoff=True,
             handoffReason="缺少商品 ID",
-            quickReplies=_hot_questions(),
+            quickReplies=quick_replies,
+            quickReplyContexts=quick_reply_contexts,
             rendered=False,
         ))
 
@@ -197,13 +288,16 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         "动态答案返回 entry=%s rendered=%s handoff=%s needLogin=%s",
         entry["id"], result.rendered, base_handoff or result.handoff, result.needLogin,
     )
+    if result.facts:
+        quick_replies, quick_reply_contexts = _quick_replies(entry, result.facts, allowed)
     return finish(ChatResponse(
         reply=result.reply,
         matchedId=entry["id"],
         score=response_score,
         handoff=base_handoff or result.handoff,
         handoffReason=handoff_cfg.get("reason") or result.handoffReason,
-        quickReplies=_hot_questions(),
+        quickReplies=quick_replies,
+        quickReplyContexts=quick_reply_contexts,
         rendered=result.rendered,
         needLogin=result.needLogin,
     ))

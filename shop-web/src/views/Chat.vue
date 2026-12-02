@@ -41,13 +41,14 @@ function appendAssistant(data) {
     role: 'assistant',
     reply: data.reply || '',
     quickReplies: data.quickReplies || [],
+    quickReplyContexts: data.quickReplyContexts || [],
     handoff: Boolean(data.handoff),
     needLogin: Boolean(data.needLogin)
   })
   scrollToBottom()
 }
 
-async function ask(text) {
+async function ask(text, extraContext) {
   const question = String(text || input.value || '').trim()
   if (!question || sending.value) return
   input.value = ''
@@ -57,6 +58,7 @@ async function ask(text) {
     const context = {}
     if (orderNo.value) context.orderNo = orderNo.value
     if (productId.value) context.productId = productId.value
+    Object.assign(context, extraContext || {})
     const data = await sendChatMessage(question, context)
     appendAssistant(data)
   } catch (e) {
@@ -128,11 +130,11 @@ onMounted(async () => {
             class="quick"
           >
             <van-tag
-              v-for="question in message.quickReplies.slice(0, 4)"
+              v-for="(question, qi) in message.quickReplies.slice(0, 4)"
               :key="question"
               plain
               type="primary"
-              @click="ask(question)"
+              @click="ask(question, message.quickReplyContexts && message.quickReplyContexts[qi])"
             >
               {{ question }}
             </van-tag>
