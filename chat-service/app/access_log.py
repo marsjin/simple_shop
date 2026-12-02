@@ -2,7 +2,9 @@
 
 用纯 ASGI 而非 BaseHTTPMiddleware，避免消费请求体后下游读不到内容。
 记录方法、路径、状态码、耗时、traceId、调用方、查询串与请求/响应正文；
-凭据字段与手机号脱敏，正文截断到 1000 字符，Authorization 不落日志。
+凭据字段与手机号脱敏，正文截断到 4000 字符，Authorization 不落日志。
+traceId 从请求头 X-Trace-Id 透传（前端生成），并在下游调用后端时继续透传，
+实现「前端 → 客服 → 后端」三段链路串联。
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ CREDENTIAL_KV = re.compile(
     re.IGNORECASE,
 )
 PHONE = re.compile(r"(1\d{2})\d{4}(\d{4})")
-LOG_BODY_LIMIT = 1000
+LOG_BODY_LIMIT = 4000
 
 Message = dict[str, Any]
 Receive = Callable[[], Awaitable[Message]]

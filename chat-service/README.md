@@ -86,10 +86,11 @@ PYTHONPATH=chat-service python3 -m unittest discover -s chat-service/tests -v
 
 ## 日志
 
-- **两类文件**：`access.log`（每次 HTTP 请求一行：方法、路径、状态码、耗时、traceId、caller、query、脱敏后的请求/响应正文）与 `app.log`（业务/异常）；两者均为 50MB 滚动、保留 30 份。
-- **串联**：请求头 `X-Trace-Id` 有值则原样使用，否则自动生成 16 位；写入上下文后，访问日志与 `main/matcher/renderer/backend_client/knowledge` 的关键节点日志带同一个 traceId。
-- **调用方**：`X-Caller` 默认 `h5`，客服引擎调后端时固定 `chatbot`，后端可据此区分来源。
-- **脱敏**：密码/token/验证码字段与 11 位手机号打码；正文截断 1000 字符；`Authorization` 头不写日志。
+- **两类文件**：`access.log`（每次 HTTP 请求一行：方法、路径、状态码、耗时、traceId、caller、query、脱敏后的请求/响应正文）与 `app.log`（业务/异常）；两者均为 50MB 滚动、保留 30 份。所有请求（含 `health` / `hot` 探测）都会逐条记录。
+- **三段串联**：前端 `shop-web/src/api/chat.js` 每次请求生成 16 位 `X-Trace-Id` 并携带 `X-Caller: h5`；客服中间件有值则原样使用、否则自动生成，写入上下文；客服调后端时把同一个 traceId 继续透传给 Spring Boot（`X-Trace-Id`）。于是一次咨询在「前端 → 客服 → 后端」三段日志用同一个 traceId 串联。
+- **节点日志**：访问日志与 `main/matcher/renderer/backend_client/knowledge` 的关键节点日志带同一个 traceId；请求参数（`message`、`context`、query）与返回参数（响应正文）均逐条打印。
+- **调用方**：前端请求标识 `h5`（中间件默认），客服引擎调后端时固定 `chatbot`（覆盖透传值），后端可据此区分来源。
+- **脱敏**：密码/token/验证码字段与 11 位手机号打码；正文截断 4000 字符；`Authorization` 头不写日志。
 - **目录**：默认 `<chat-service>/logs`，已加入 `.gitignore`；用 `LOG_PATH` 可改（容器内建议挂卷持久化）。
 
 ## 安全边界

@@ -7,10 +7,21 @@ const chatRequest = axios.create({
   timeout: 15000
 })
 
+// 生成 16 位链路 ID，供「前端 → 客服 → 后端」三段日志串联。
+function makeTraceId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return crypto.randomUUID().replace(/-/g, '').slice(0, 16)
+  }
+  return Math.random().toString(16).slice(2).padEnd(16, '0').slice(0, 16)
+}
+
 // 与业务请求共用 localStorage 中的令牌；有令牌才带，客服服务不解析只透传。
+// 每次请求生成链路 ID 与调用方标识，客服中间件与后端 ApiLogFilter 会透传。
 chatRequest.interceptors.request.use((config) => {
   const token = localStorage.getItem(TOKEN_KEY)
   if (token) config.headers.Authorization = `Bearer ${token}`
+  config.headers['X-Trace-Id'] = makeTraceId()
+  config.headers['X-Caller'] = 'h5'
   return config
 })
 

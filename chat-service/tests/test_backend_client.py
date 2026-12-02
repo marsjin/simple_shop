@@ -12,6 +12,7 @@ import unittest
 import httpx
 
 from app.backend_client import BackendClient, BackendError
+from app.logging_config import trace_id_var
 
 
 def _client_with(body: dict, http_status: int = 200) -> BackendClient:
@@ -78,6 +79,44 @@ class BackendClientStatusTests(unittest.IsolatedAsyncioTestCase):
         await client.get("/api/user/profile", token="Bearer test-token")
         self.assertEqual(seen["authorization"], "Bearer test-token")
         self.assertEqual(seen["caller"], "chatbot")
+
+    async def test_trace_id_is_forwarded_to_backend(self) -> None:
+        seen: dict[str, str] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen["trace"] = request.headers.get("X-Trace-Id", "")
+            return httpx.Response(
+                200, json={"code": 0, "msg": "ok", "data": None}
+            )
+
+        token = trace_id_var.set("chain-abc123")
+        try:
+            client = BackendClient(
+                base_url="http://backend.test", transport=httpx.MockTransport(handler)
+            )
+            await client.get("/api/user/profile")
+        finally:
+            trace_id_var.reset(token)
+        self.assertEqual(seen["trace"], "chain-abc123")
+
+    async def test_placeholder_trace_id_is_not_forwarded(self) -> None:
+        seen: dict[str, str] = {}
+
+        def handler(request: httpx.Request) -> httpx.Response:
+            seen["trace"] = request.headers.get("X-Trace-Id", "")
+            return httpx.Response(
+                200, json={"code": 0, "msg": "ok", "data": None}
+            )
+
+        token = trace_id_var.set("-")
+        try:
+            client = BackendClient(
+                base_url="http://backend.test", transport=httpx.MockTransport(handler)
+            )
+            await client.get("/api/user/profile")
+        finally:
+            trace_id_var.reset(token)
+        self.assertEqual(seen["trace"], "")
 
 
 if __name__ == "__main__":

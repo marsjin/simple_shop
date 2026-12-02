@@ -85,32 +85,41 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
     matcher = Matcher(store.entries("customer"), threshold=MATCH_THRESHOLD)
     allowed = _allowed_auth(request)
     matched = matcher.match(payload.message, domain="customer", allowed_auth=allowed)
+
+    # 完整请求参数（脱敏）写入 app.log，与 access.log 的入参互为补充，同 traceId。
     logger.info(
-        "收到咨询 message=%s authenticated=%s matchedId=%s",
+        "咨询入参 message=%s context=%s authenticated=%s matchedId=%s",
         mask(payload.message),
+        mask(json.dumps(payload.context.model_dump(), ensure_ascii=False)),
         "USER" in allowed,
         matched.entry["id"] if matched else None,
     )
+
+    def finish(resp: ChatResponse) -> ChatResponse:
+        """所有返回分支统一经此处，把完整响应（脱敏）写入 app.log。"""
+        logger.info("咨询出参 response=%s", mask(resp.model_dump_json()))
+        return resp
+
 
     if matched is None and allowed == {"public"}:
         # 区分「没这个问题」和「这个问题需要登录」，避免顾客反复换说法。
         probe = matcher.match(payload.message, domain="customer")
         if probe and probe.entry.get("required_auth") == "USER":
             logger.info("咨询需要登录 probe=%s", probe.entry["id"])
-            return ChatResponse(
+            return finish(ChatResponse(
                 reply=LOGIN_HINT,
                 needLogin=True,
                 quickReplies=_hot_questions(),
-            )
+            ))
 
     if matched is None:
         logger.info("未匹配知识条目，转人工")
-        return ChatResponse(
+        return finish(ChatResponse(
             reply=MISS_HINT,
             handoff=True,
             handoffReason="未匹配到相关问题",
             quickReplies=_hot_questions(),
-        )
+        ))
 
     entry = matched.entry
     handoff_cfg = entry.get("handoff") or {}
@@ -118,7 +127,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
 
     if entry.get("answer_type") == "static":
         logger.info("静态答案返回 entry=%s score=%.2f handoff=%s", entry["id"], matched.score, base_handoff)
-        return ChatResponse(
+        return finish(ChatResponse(
             reply=entry["answer"],
             matchedId=entry["id"],
             score=round(matched.score, 2),
@@ -126,7 +135,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
             handoffReason=handoff_cfg.get("reason"),
             quickReplies=_hot_questions(),
             rendered=True,
-        )
+        ))
 
     renderer = Renderer(bindings, request.app.state.backend)
     context = renderer.prepare_context(payload.message, payload.context.model_dump())
@@ -134,7 +143,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
     if any(key.startswith("order.") for key in keys) and "order.list" not in keys:
         if not context.get("orderNo"):
             logger.info("订单类问题缺少订单号 entry=%s", entry["id"])
-            return ChatResponse(
+            return finish(ChatResponse(
                 reply=ORDER_NO_HINT,
                 matchedId=entry["id"],
                 score=round(matched.score, 2),
@@ -142,10 +151,10 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
                 handoffReason="缺少订单号",
                 quickReplies=_hot_questions(),
                 rendered=False,
-            )
+            ))
     if any(key == "product.stock" for key in keys) and not context.get("productId"):
         logger.info("库存类问题缺少商品 ID entry=%s", entry["id"])
-        return ChatResponse(
+        return finish(ChatResponse(
             reply=PRODUCT_ID_HINT,
             matchedId=entry["id"],
             score=round(matched.score, 2),
@@ -153,7 +162,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
             handoffReason="缺少商品 ID",
             quickReplies=_hot_questions(),
             rendered=False,
-        )
+        ))
 
     result = await renderer.render(
         entry,
@@ -164,7 +173,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         "动态答案返回 entry=%s rendered=%s handoff=%s needLogin=%s",
         entry["id"], result.rendered, base_handoff or result.handoff, result.needLogin,
     )
-    return ChatResponse(
+    return finish(ChatResponse(
         reply=result.reply,
         matchedId=entry["id"],
         score=round(matched.score, 2),
@@ -173,7 +182,7 @@ async def message(payload: ChatRequest, request: Request) -> ChatResponse:
         quickReplies=_hot_questions(),
         rendered=result.rendered,
         needLogin=result.needLogin,
-    )
+    ))
 
 
 if __name__ == "__main__":
