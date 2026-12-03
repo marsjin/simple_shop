@@ -10,8 +10,8 @@ docs/chatbot/
 ├── schema/
 │   └── entry.schema.json           单条知识的 JSON Schema（校验用）
 ├── knowledge/
-│   ├── customer.json               顾客侧知识条目（6 类）
-│   └── admin.json                  店主侧知识条目（4 类）
+│   ├── customer.json               顾客侧知识条目（6 类 29 条）
+│   └── admin.json                  店主侧知识条目（4 类 16 条）
 └── bindings/
     └── dynamic-bindings.json       动态占位符 → API / 字段映射
 ```
@@ -60,6 +60,8 @@ docs/chatbot/
 | `priority` | enum | `P0` / `P1` / `P2` |
 | `question` | string | 标准问法 |
 | `aliases[]` | string[] | 同义问法，用于意图召回 |
+| `match_patterns[]` | string[] | 可选，带 `*` 的通配问法，兼容分类名插入等语序变化 |
+| `follow_ups[]` | array | 可选，回答后的推荐问题；元素为条目 ID 或 `{id, template, context}` |
 | `answer` | string | 答案正文，支持 `{占位符}` |
 | `answer_type` | enum | `static` / `dynamic` / `template` |
 | `data_binding` | string\|array\|null | 占位符数据源键，指向 dynamic-bindings.json |
@@ -72,7 +74,7 @@ docs/chatbot/
 
 ## 答案渲染流程
 
-1. 意图匹配：用 `question` + `aliases` 召回候选条目。
+1. 意图匹配：用 `question` + `aliases` + `match_patterns` 召回候选条目。
 2. 权限校验：`required_auth` 不满足时，顾客侧引导登录，店主侧拒绝调用管理端接口。
 3. 取数：`answer_type` 为 `template` / `dynamic` 时，按 `data_binding` 查 `dynamic-bindings.json`，调用对应接口。
 4. 渲染：把 `{}` 占位符替换为实际值；取数失败用 `fallback`，无 fallback 则触发 `handoff` 转人工。

@@ -1,6 +1,23 @@
 # SimpleShop 智能客服引擎
 
-阶段 2 实现：**本地知识召回 + 动态取数渲染**，无 LLM、无向量库、不写业务数据。
+面向商城的顾客侧智能客服：**本地知识召回 + 动态取数渲染 + 上下文相关推荐**。
+无 LLM、无向量库、不写业务数据；回答中的运费、库存、订单状态全部实时查库。
+
+## 能力一览
+
+| 能力 | 说明 |
+|---|---|
+| 知识问答 | 顾客侧 6 类 29 条（动态 25 / 静态 4），覆盖商品、支付、订单、售后、账户、政策 |
+| 店铺规则 | 运费规则（满额包邮/固定运费/统一包邮）、支付超时、自动确认天数、客服联系方式 |
+| 商品查询 | 在售商品总数、商品名、可选规格、实时库存；单规格商品按「默认规格」渲染 |
+| 订单查询 | 订单状态与下一步提示、金额明细、物流单号、商品明细；支持只发订单号直接查进度 |
+| 列表统计 | 订单列表与待付款/待发货统计、购物车内容、收货地址条数 |
+| 分类联查 | 分类列表 → 按消息中的分类名解析 ID → 查该分类在售商品 |
+| 账户资料 | 昵称与绑定手机号（后端返回后由引擎打码，回复中不含明文） |
+| 动态推荐 | 按命中条目生成后续问题，可携带商品 ID 直接继续查询 |
+| 转人工 | 售后/资金类与取数失败场景附带客服联系方式，不做退款承诺 |
+
+店主侧另有 16 条 `admin` 知识，仅随后端加载，H5 不暴露、也不允许调用 `/api/admin/*`。
 
 ## 目录
 
@@ -9,16 +26,17 @@ chat-service/
 ├── app/
 │   ├── config.py          环境变量（知识目录、绑定表、后端地址、阈值）
 │   ├── knowledge.py       知识库加载 + mtime 热重载
-│   ├── matcher.py         归一化 + 三级打分召回
+│   ├── matcher.py         归一化、三级打分、match_patterns 通配召回
 │   ├── backend_client.py  只读 HTTP 客户端：JWT 透传 + X-Caller + 写操作拦截
-│   ├── renderer.py        占位符取数、derive 规则、fallback/handoff
-│   ├── models.py          请求/响应模型
+│   ├── renderer.py        占位符取数、derive 规则、两段式 lookup、fallback/handoff
+│   ├── models.py          请求/响应模型（含 quickReplyContexts）
 │   ├── logging_config.py  app.log / access.log 分离、traceId 注入
 │   ├── access_log.py      ASGI 访问日志中间件（脱敏 + 截断）
-│   └── main.py            FastAPI 路由：health / hot / message
+│   └── main.py            FastAPI 路由与动态快捷问题生成
 ├── tests/
-│   ├── test_matcher.py    39 条问法 + 全量 alias 自测（8 项）
-│   └── test_renderer.py   取数/渲染/安全边界自测（14 项）
+│   ├── test_matcher.py    全量问法/别名召回 + 通配语序
+│   ├── test_renderer.py   取数、渲染、单/多规格、安全边界
+│   └── test_message_api.py 接口级：兜底、登录引导、查库、推荐、权限过滤
 ├── requirements.txt
 └── Dockerfile
 ```
@@ -27,7 +45,8 @@ chat-service/
 
 ```bash
 python3 -m pip install -r chat-service/requirements.txt
-PYTHONPATH=chat-service python3 -m uvicorn app.main:app --reload --port 8000
+PYTHONPATH=chat-service BACKEND_URL=http://127.0.0.1:8080 \
+  python3 -m uvicorn app.main:app --reload --port 8000
 ```
 
 Docker 构建（知识库与绑定表不进镜像，由 compose 只读挂载）：
@@ -35,9 +54,6 @@ Docker 构建（知识库与绑定表不进镜像，由 compose 只读挂载）�
 ```bash
 docker build -t simple-shop-chat-service chat-service
 ```
-
-阶段 4 接入 compose 时，把整个 `docs/chatbot` 挂到 `/app/chatbot`，并设置
-`KNOWLEDGE_DIR=/app/chatbot/knowledge`，绑定表会自动定位到 `/app/chatbot/bindings/dynamic-bindings.json`。
 
 ## 环境变量
 
@@ -52,19 +68,33 @@ docker build -t simple-shop-chat-service chat-service
 | `LOG_PATH` | `<chat-service>/logs` | 日志目录 |
 | `HTTPX_LOG_LEVEL` | `WARNING` | httpx 依赖日志降噪 |
 
-## 自测
+## 取数机制
 
-共 22 项，`test_matcher.py` 只需标准库，`test_renderer.py` 需要 httpx：
+知识条目里的 `{占位符}` 由 `docs/chatbot/bindings/dynamic-bindings.json` 映射到 9 个只读 GET 接口：
 
-```bash
-PYTHONPATH=chat-service python3 -m unittest discover -s chat-service/tests -v
+```text
+/api/settings/public   /api/products        /api/products/{id}
+/api/orders/{orderNo}  /api/orders          /api/addresses
+/api/categories        /api/cart            /api/user/profile
 ```
 
-验收点：
-- 39 条标准问法与全量 alias 100% 命中自身；按 `domain` 隔离跨域同名条目
-- 运费规则三种分支、状态映射与下一步提示、自动确认天数、客服联系方式
-- 空值/取数失败走 fallback；无 fallback 触发 handoff；订单类缺订单号直接转人工
-- 只读约束：POST、`/api/admin/`、外部域名一律拒绝；JWT 与 `X-Caller: chatbot` 确实透传
+渲染流程：
+
+1. 只处理答案真正引用的占位符，未被引用的字段缺失不会误触发转人工。
+2. `derive` 规则按「绑定键.占位符名」在代码中注册，不解析中文说明，避免规则漂移。
+3. `lookup` 支持两段式取数：例如分类下商品先查 `/api/categories` 解析 ID，再查 `/api/products?categoryId=…`。
+4. 取数失败优先用 `fallback`；无 `fallback` 则返回 `rendered=false`、`handoff=true`，绝不把带花括号的原文或后端错误详情返回给顾客。
+
+## 动态快捷问题
+
+每条回答的 `quickReplies` 按命中条目生成，并与 `quickReplyContexts` 一一对应：
+
+- 条目配置 `follow_ups`，可引用其它条目 ID，也可用 `template` 引用渲染事实（如首条商品名）。
+- 模板事实缺失时跳过该推荐，再用固定 P0 列表补足到 4 条，避免「点了答非所问」。
+- 未登录时过滤掉 `required_auth=USER` 的推荐。
+- 带商品 ID 的推荐点击后，前端把 `quickReplyContexts` 合并进请求 `context`，可直接查库存。
+
+示例：问「咖啡豆分类下有哪些商品」后，推荐「云南日晒小粒咖啡豆 250g还有货吗？」并携带 `productId`，点击即返回该商品实时库存。
 
 ## API
 
@@ -80,62 +110,52 @@ PYTHONPATH=chat-service python3 -m unittest discover -s chat-service/tests -v
 { "message": "我的订单到哪一步了？", "context": { "orderNo": "202611180001" } }
 ```
 
-带 `Authorization: Bearer <token>` 时视为已登录。服务**不解析、不校验 JWT**，只做两件事：按令牌是否存在决定可见条目；原样透传给后端，由 Spring Boot 做真实鉴权。订单号优先取 `context.orderNo`，消息中若出现 12–20 位数字也会识别。
+带 `Authorization: Bearer <token>` 时视为已登录。服务**不解析、不校验 JWT**，只做两件事：按令牌是否存在决定可见条目；原样透传给后端，由 Spring Boot 做真实鉴权。订单号优先取 `context.orderNo`，消息中若出现 12–20 位数字也会识别；只发订单号时会兜底到订单进度查询。
 
-响应关键字段：`reply`、`matchedId`、`score`、`handoff`、`handoffReason`、`quickReplies`、`needLogin`、`rendered`。动态条目渲染成功后 `rendered=true`；数据不可用时 `rendered=false` 且 `handoff=true`，回复不带花括号占位符。
+响应关键字段：`reply`、`matchedId`、`score`、`handoff`、`handoffReason`、`quickReplies`、`quickReplyContexts`、`needLogin`、`rendered`。动态条目渲染成功后 `rendered=true`；数据不可用时 `rendered=false` 且 `handoff=true`。
 
 ## 日志
 
-- **两类文件**：`access.log`（每次 HTTP 请求一行：方法、路径、状态码、耗时、traceId、caller、query、脱敏后的请求/响应正文）与 `app.log`（业务/异常）；两者均为 50MB 滚动、保留 30 份。所有请求（含 `health` / `hot` 探测）都会逐条记录。
-- **三段串联**：前端 `shop-web/src/api/chat.js` 每次请求生成 16 位 `X-Trace-Id` 并携带 `X-Caller: h5`；客服中间件有值则原样使用、否则自动生成，写入上下文；客服调后端时把同一个 traceId 继续透传给 Spring Boot（`X-Trace-Id`）。于是一次咨询在「前端 → 客服 → 后端」三段日志用同一个 traceId 串联。
-- **节点日志**：访问日志与 `main/matcher/renderer/backend_client/knowledge` 的关键节点日志带同一个 traceId；请求参数（`message`、`context`、query）与返回参数（响应正文）均逐条打印。
-- **调用方**：前端请求标识 `h5`（中间件默认），客服引擎调后端时固定 `chatbot`（覆盖透传值），后端可据此区分来源。
+- **两类文件**：`access.log`（每次 HTTP 请求一行：方法、路径、状态码、耗时、traceId、caller、query、脱敏后的请求/响应正文）与 `app.log`（业务节点与异常）；两者均为 50MB 滚动、保留 30 份。
+- **三段串联**：前端 `shop-web/src/api/chat.js` 生成 16 位 `X-Trace-Id` 并携带 `X-Caller: h5`；客服中间件有值则复用、否则生成；客服调后端时继续透传同一个 traceId。一次咨询在前端 → 客服 → 后端三段日志可用同一 traceId 串联。
+- **节点日志**：匹配命中与 runner-up、渲染绑定与缺失字段、后端调用耗时与状态码、快捷问题生成结果、咨询入参/出参均逐条记录。
 - **脱敏**：密码/token/验证码字段与 11 位手机号打码；正文截断 4000 字符；`Authorization` 头不写日志。
 - **目录**：默认 `<chat-service>/logs`，已加入 `.gitignore`；用 `LOG_PATH` 可改（容器内建议挂卷持久化）。
 
 ## 安全边界
 
-- **只读**：`assert_read_only()` 在客户端层拒绝任何非 GET 请求与 `/api/admin/` 路径；绑定表里的 `order.preview`（POST）不会被调用
-- **不越权**：顾客侧只加载 23 条 customer 条目；订单接口必须带用户令牌，客服没有服务账号
-- **不透内部信息**：后端错误详情不进回复；只渲染答案中实际引用的占位符
-- **资金类转人工**：售后分类与条目 `handoff` 配置会在回复中附带客服联系方式，客服不做退款承诺
+- **只读**：`assert_read_only()` 在客户端层拒绝任何非 GET 请求与 `/api/admin/` 路径；绑定表里的 `order.preview`（POST）不会被调用。
+- **不越权**：顾客侧只加载 29 条 customer 条目；订单接口必须带用户令牌，客服没有服务账号。
+- **不透内部信息**：后端错误详情不进回复；只渲染答案中实际引用的占位符。
+- **隐私**：账号资料中的手机号由引擎打码后返回，日志同样脱敏。
+- **资金类转人工**：售后分类与条目 `handoff` 配置会在回复中附带客服联系方式，客服不做退款承诺。
 
-## 本阶段对知识库的一处修正
+## 自测
 
-核对真实后端响应后，修正了 `docs/chatbot/bindings/dynamic-bindings.json`：
+共 55 项，`test_matcher.py` 只需标准库，其余需要 httpx：
 
-- `/api/products` 返回 `PageResult`（`list` / `total`）而非数组，`product.list` 改为取 `total` 与 `list`
-- 商品详情库存字段是 `skus[].stock`，不是 `inventories[].stock`
-- 为 `derive` 类占位符补 `fields` 声明，明确取数来源；`address.count` 补 `path: "$"`
+```bash
+PYTHONPATH=chat-service python3 -m unittest discover -s chat-service/tests -v
+```
 
-## 阶段 2 边界（明确未做）
+覆盖点：
 
-- 店主侧 16 条 admin 知识不对外；`admin.*` 绑定虽已实现规则，但 H5 不暴露
-- 无多轮上下文；compose 与 Nginx 接入已在阶段 4 完成（见下）
-- 后端 `ApiLogFilter` 已记录 `X-Caller` 并用 traceId 串联（见后端日志方案）
-- 固定验证码与默认管理员密码两项风险仍未修（用户决定暂缓）
+- 45 条知识（customer 29 + admin 16）的标准问法与全量别名 100% 命中自身，`domain` 隔离跨域同名条目
+- 通配语序（`分类*有哪些商品`）与「订单号 + 数字」兜底
+- 运费三分支、状态映射与提示、分类/商品/订单/购物车/账号资料渲染
+- 单规格商品渲染为「默认规格」；多规格商品列出 SKU 规格
+- 事实不足回退、未登录过滤 USER 推荐、售后转人工
+- 只读约束：POST、`/api/admin/`、外部域名一律拒绝；JWT 与 `X-Caller: chatbot` 确实透传
 
-## 阶段 3 已实现（shop-web）
+## 部署
 
-| 文件 | 改动 |
-|---|---|
-| `src/api/chat.js` | 独立 axios 实例指向 `/chat-api`，复用 `shop_token` 透传 JWT |
-| `src/views/Chat.vue` | 消息气泡、P0 快捷提问、登录引导、人工客服联系方式卡片、固定输入栏 |
-| `src/router/index.js` | 新增 `/chat`，**不设 auth**：公开问题未登录可问，订单类由引擎按令牌过滤 |
-| `src/components/TabBar.vue` | 新增「客服」入口 |
-| `src/views/OrderDetail.vue` | 状态卡加「联系客服」，跳 `/chat?orderNo=<订单号>` |
-| `vite.config.js` | 开发代理 `/chat-api` → `localhost:8000` |
+`docker-compose.yml` 中 `chat-service` 镜像由 `./chat-service` 构建；`./docs/chatbot` 以 `:ro` 挂到 `/app/chatbot`，`KNOWLEDGE_DIR=/app/chatbot/knowledge` 让绑定表自动定位；只绑定回环 `${CHAT_PORT:-18086}`，对外入口统一走 shop-web 的 Nginx `/chat-api/` 反代（`proxy_pass` 末尾不带斜杠，保留前缀）。
 
-生产环境的 `/chat-api/` 反代见下方阶段 4。`npm run build` 已验证通过。
+改知识库 JSON 只需改宿主机文件，引擎按 mtime 热重载；改绑定表需重启服务。
 
-## 阶段 4 已实现（部署编排与端到端联调）
+## 已知边界
 
-**`docker-compose.yml` 新增 `chat-service`**：镜像由 `./chat-service` 构建；`./docs/chatbot` 以 `:ro` 挂到 `/app/chatbot`，`KNOWLEDGE_DIR=/app/chatbot/knowledge` 让绑定表自动定位；只绑定回环 `${CHAT_PORT:-18086}`，对外入口统一走 shop-web；附 `urllib` 健康检查。`shop-web` 增加对客服服务的依赖。
-
-**`shop-web/nginx.conf` 新增 `/chat-api/` 反代**：`^~` 前缀匹配，置于静态资源正则之前；`proxy_pass http://chat-service:8000` 末尾**不带斜杠**以保留 `/chat-api/` 前缀（否则引擎收不到 `/chat-api/message`）；显式透传 `Authorization` 头。
-
-**`.env.example`** 新增 `CHAT_PORT=18086`（仅回环调试）。
-
-部署顺序不变：`cp .env.example .env` 填好必填项后 `docker compose up -d --build`。改知识库 JSON 只需改宿主机文件，引擎按 mtime 热重载。
-
-**联调结果**（本机无 Docker/nginx，采用静态配置校验 + 真实 HTTP 链路模拟）：compose 与 Nginx 配置静态校验全过；模拟前端代理 → 客服引擎 → 假 Spring Boot 的 10 个场景全部符合预期，含运费三分支渲染、自动确认 7 天、订单状态与物流、未登录引导、售后转人工、店主域不外泄；`X-Caller: chatbot` 与用户 JWT 均确认透传到后端。22 项单测复跑通过。
+- 无多轮对话记忆：每次请求独立，`context` 由前端携带。
+- 分类名匹配只做「名称出现在消息中」，不做同义词与模糊纠错；商品列表最多展示 10 个。
+- 复合问题只命中一条知识条目（如「商品规格 库存」不会同时返回两段答案）。
+- 固定验证码与默认管理员密码为演示配置，生产部署前必须替换（见 `docs/chatbot/README.md`）。

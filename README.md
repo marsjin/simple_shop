@@ -1,7 +1,8 @@
 # Simple Shop · 极简商城
 
-一个面向小体量零售场景的轻量商城系统，包含 **商城前台**、**管理后台** 与 **Spring Boot API**。
-采用前后端分离结构，支持商品 SKU、库存流水、购物车、多商品下单、角色菜单权限等能力。
+一个面向小体量零售场景的轻量商城系统，包含 **商城前台**、**管理后台**、**Spring Boot API** 与 **智能客服引擎**。
+采用前后端分离结构，支持商品 SKU、库存流水、购物车、多商品下单、角色菜单权限等能力；
+客服引擎基于本地知识库与只读取数，回答中的运费、库存、订单状态均为实时值，不依赖大模型。
 
 ## 功能概览
 
@@ -17,6 +18,14 @@
 - 库存管理与库存流水（期初 / 入库 / 扣减 / 返还 / 盘点）
 - 店铺设置、账号管理、角色权限、菜单维护
 - 访问日志（页面访问 + 接口入参/出参）
+
+**智能客服（H5）**
+- 本地知识召回 + 动态取数渲染，无需 LLM 与向量库，回答可溯源
+- 顾客侧 6 类 29 条问答：商品、支付、订单、售后、账户、政策
+- 实时查询运费规则、支付超时、自动确认天数、商品规格与库存、订单状态与金额、物流单号
+- 业务查询：分类列表、分类下商品联查、订单列表与待处理统计、购物车、账号资料（手机号打码）
+- 按上一问动态生成后续问题，点击可直接带入商品上下文继续查询
+- 售后与资金类自动转人工；店主侧 16 条知识不对外暴露
 
 ## 功能截图
 
@@ -36,6 +45,14 @@
 |------|------|------|
 | ![商品管理](docs/screenshots/admin-products.jpg) | ![分类管理](docs/screenshots/admin-categories.jpg) | ![登录页](docs/screenshots/admin-login.jpg) |
 
+### 智能客服（H5）
+
+回答里的分类数量、商品清单、库存都是实时查库的结果；每条回答下方会根据当前条目推荐下一步可能问的问题，带商品名的推荐点击后可直接查询该商品库存。
+
+| 客服首屏（热点问题） | 分类下商品联查 + 动态推荐 |
+|------|------|
+| ![客服首屏](docs/screenshots/chat-home.png) | ![动态推荐](docs/screenshots/chat-dynamic-followups.png) |
+
 > 线上演示：https://shop.brandex.top · https://admin.shop.brandex.top （体验账号请联系作者获取）
 
 ## 技术栈
@@ -46,6 +63,7 @@
 | 认证 | JWT（jjwt）、BCrypt |
 | 前台 | Vue 3、Vite、Vant |
 | 后台 | Vue 3、Vite、Element Plus |
+| 客服 | Python 3.11、FastAPI、httpx（本地匹配，无 LLM） |
 | 部署 | Docker Compose（MySQL + Nginx） |
 | CI | GitHub Actions |
 
@@ -62,8 +80,10 @@ simple_shop/
 │       └── ...
 ├── shop-web/              # 商城前台（H5）
 ├── admin-web/             # 管理后台
-├── sql/                   # 建库、账号与演示数据脚本
+├── chat-service/          # 智能客服引擎（FastAPI）
+├── docs/chatbot/          # 客服知识库与动态取数绑定表
 ├── docs/prd/              # PRD 文档（v1.0 / v1.1）
+├── docs/screenshots/      # 功能截图
 ├── docker-compose.yml     # 一键部署编排
 ├── .env.example           # 部署环境变量模板
 └── .github/workflows/     # CI
@@ -127,6 +147,11 @@ npm ci --prefix shop-web && npm run dev --prefix shop-web
 
 # 管理后台（http://localhost:5174）
 npm ci --prefix admin-web && npm run dev --prefix admin-web
+
+# 智能客服（http://localhost:8000，前端经 /chat-api 代理访问）
+python3 -m pip install -r chat-service/requirements.txt
+PYTHONPATH=chat-service BACKEND_URL=http://127.0.0.1:8080 \
+  python3 -m uvicorn app.main:app --port 8000
 ```
 
 ## Docker Compose 部署
@@ -265,6 +290,9 @@ CI 见 [.github/workflows/ci.yml](.github/workflows/ci.yml)：后端跑单元测
 
 ## 文档
 
+- [项目阶段性介绍](docs/项目阶段性介绍.md)
+- [智能客服引擎说明](chat-service/README.md)
+- [客服知识库说明](docs/chatbot/README.md)
 - [PRD v1.0](docs/prd/PRD-v1.0.html)
 - [PRD v1.1](docs/prd/v1.1/prd-v1.1.html)
 
