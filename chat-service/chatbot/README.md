@@ -5,7 +5,7 @@
 ## 目录结构
 
 ```
-docs/chatbot/
+chat-service/chatbot/
 ├── README.md                       本说明
 ├── schema/
 │   └── entry.schema.json           单条知识的 JSON Schema（校验用）

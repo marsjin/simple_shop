@@ -59,7 +59,7 @@ docker build -t simple-shop-chat-service chat-service
 
 | 变量 | 默认值 | 说明 |
 |---|---|---|
-| `KNOWLEDGE_DIR` | `<repo>/docs/chatbot/knowledge` | 知识 JSON 目录（热重载） |
+| `KNOWLEDGE_DIR` | `<repo>/chat-service/chatbot/knowledge` | 知识 JSON 目录（热重载） |
 | `BINDINGS_FILE` | `<KNOWLEDGE_DIR 的上级>/bindings/dynamic-bindings.json` | 绑定表；改动需重启服务 |
 | `BACKEND_URL` | `http://backend:8080` | 现有 Spring Boot 地址 |
 | `MATCH_THRESHOLD` | `55` | 命中阈值，低于此值转人工兜底 |
@@ -70,7 +70,7 @@ docker build -t simple-shop-chat-service chat-service
 
 ## 取数机制
 
-知识条目里的 `{占位符}` 由 `docs/chatbot/bindings/dynamic-bindings.json` 映射到 9 个只读 GET 接口：
+知识条目里的 `{占位符}` 由 `chat-service/chatbot/bindings/dynamic-bindings.json` 映射到 9 个只读 GET 接口：
 
 ```text
 /api/settings/public   /api/products        /api/products/{id}
@@ -149,13 +149,15 @@ PYTHONPATH=chat-service python3 -m unittest discover -s chat-service/tests -v
 
 ## 部署
 
-`docker-compose.yml` 中 `chat-service` 镜像由 `./chat-service` 构建；`./docs/chatbot` 以 `:ro` 挂到 `/app/chatbot`，`KNOWLEDGE_DIR=/app/chatbot/knowledge` 让绑定表自动定位；只绑定回环 `${CHAT_PORT:-18086}`，对外入口统一走 shop-web 的 Nginx `/chat-api/` 反代（`proxy_pass` 末尾不带斜杠，保留前缀）。
+`chat-service/chatbot/` 是知识库与绑定表的**唯一数据源**，本地开发（默认路径）和容器部署共用这一份，不再有副本同步问题。
 
-改知识库 JSON 只需改宿主机文件，引擎按 mtime 热重载；改绑定表需重启服务。
+`docker-compose.yml` 中 `chat-service` 以 `./chat-service` 为构建上下文，镜像内置 `chatbot/` 全量副本，其中 `bindings/dynamic-bindings.json` 作为兜底——宿主机缺文件时不会启动崩溃。运行时只把 `./chat-service/chatbot/knowledge` 以 `:ro` 挂到 `/app/chatbot/knowledge`——**不能挂整个 `chatbot` 目录**，否则会遮蔽镜像内置的 bindings。`KNOWLEDGE_DIR=/app/chatbot/knowledge` 保持绑定表路径自动对齐；只绑定回环 `${CHAT_PORT:-18086}`，对外入口统一走 shop-web 的 Nginx `/chat-api/` 反代（`proxy_pass` 末尾不带斜杠，保留前缀）。
+
+改知识库 JSON 只需改 `chat-service/chatbot/knowledge` 下的文件，引擎按 mtime 热重载；改绑定表需重新构建镜像（`docker compose up -d --build chat-service`），因为镜像内那份不再被挂载覆盖。
 
 ## 已知边界
 
 - 无多轮对话记忆：每次请求独立，`context` 由前端携带。
 - 分类名匹配只做「名称出现在消息中」，不做同义词与模糊纠错；商品列表最多展示 10 个。
 - 复合问题只命中一条知识条目（如「商品规格 库存」不会同时返回两段答案）。
-- 固定验证码与默认管理员密码为演示配置，生产部署前必须替换（见 `docs/chatbot/README.md`）。
+- 固定验证码与默认管理员密码为演示配置，生产部署前必须替换（见 `chat-service/chatbot/README.md`）。

@@ -434,7 +434,7 @@
       "category": "order",
       "priority": "P1",
       "question": "我有几笔订单？",
-      "aliases": ["订单列表", "历史订单", "我的订单", "订单数量", "查过哪些订单"],
+      "aliases": ["订单列表", "历史订单", "我的订单", "所有订单", "订单数量", "查过哪些订单"],
       "answer": "您当前共有 {count} 笔订单。其中待付款 {pending} 笔、待发货 {to_ship} 笔。最近订单：{recent}。",
       "answer_type": "template",
       "data_binding": "order.list",

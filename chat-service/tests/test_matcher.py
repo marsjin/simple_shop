@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
-KNOWLEDGE_ROOT = SERVICE_ROOT.parent / "docs" / "chatbot"
+KNOWLEDGE_ROOT = SERVICE_ROOT / "chatbot"
 sys.path.insert(0, str(SERVICE_ROOT))
 
 from app.matcher import Matcher, normalize, phrase_score  # noqa: E402

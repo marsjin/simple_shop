@@ -71,14 +71,16 @@ services:
     restart: unless-stopped
     environment:
       BACKEND_URL: http://backend:8080
-      # 整个 chatbot 目录只读挂载到 /app/chatbot，bindings 默认路径随之对齐
+      # bindings 读取镜像内置副本；knowledge 仍走宿主机挂载以便热重载
       KNOWLEDGE_DIR: /app/chatbot/knowledge
       MATCH_THRESHOLD: 55
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
-      # 知识库改 JSON 后引擎按 mtime 热重载，无需重建镜像
-      - ./docs/chatbot:/app/chatbot:ro
+      # 只挂 knowledge 子目录，避免遮蔽镜像内的 bindings；
+      # 源放在 chat-service/chatbot（随代码同步，部署目录缺 docs 也能工作）
+      # 改 JSON 后引擎按 mtime 热重载，无需重建镜像
+      - ./chat-service/chatbot/knowledge:/app/chatbot/knowledge:ro
     ports:
       # 仅绑定回环地址供本地调试；生产访问统一走 shop-web 的 /chat-api/ 反代
       - "127.0.0.1:${CHAT_PORT:-18086}:8000"

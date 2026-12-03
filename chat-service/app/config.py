@@ -8,9 +8,11 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 KNOWLEDGE_DIR = Path(
-    os.getenv("KNOWLEDGE_DIR", str(REPO_ROOT / "docs" / "chatbot" / "knowledge"))
+    os.getenv(
+        "KNOWLEDGE_DIR", str(REPO_ROOT / "chat-service" / "chatbot" / "knowledge")
+    )
 )
-# 容器内建议把整个 chatbot 目录挂到 /app/chatbot，则两处路径自动对齐。
+# 容器内 KNOWLEDGE_DIR=/app/chatbot/knowledge，绑定表路径随之自动对齐。
 BINDINGS_FILE = Path(
     os.getenv(
         "BINDINGS_FILE",

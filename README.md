@@ -80,8 +80,8 @@ simple_shop/
 │       └── ...
 ├── shop-web/              # 商城前台（H5）
 ├── admin-web/             # 管理后台
-├── chat-service/          # 智能客服引擎（FastAPI）
-├── docs/chatbot/          # 客服知识库与动态取数绑定表
+├── chat-service/          # 智能客服引擎（FastAPI）+ 知识库/绑定表
+│   └── chatbot/           # 客服知识条目与动态取数绑定表（单一数据源）
 ├── docs/prd/              # PRD 文档（v1.0 / v1.1）
 ├── docs/screenshots/      # 功能截图
 ├── docker-compose.yml     # 一键部署编排
@@ -292,7 +292,7 @@ CI 见 [.github/workflows/ci.yml](.github/workflows/ci.yml)：后端跑单元测
 
 - [项目阶段性介绍](docs/项目阶段性介绍.md)
 - [智能客服引擎说明](chat-service/README.md)
-- [客服知识库说明](docs/chatbot/README.md)
+- [客服知识库说明](chat-service/chatbot/README.md)
 - [PRD v1.0](docs/prd/PRD-v1.0.html)
 - [PRD v1.1](docs/prd/v1.1/prd-v1.1.html)
 

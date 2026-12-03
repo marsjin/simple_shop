@@ -10,7 +10,7 @@ from pathlib import Path
 import httpx
 
 SERVICE_ROOT = Path(__file__).resolve().parents[1]
-KNOWLEDGE_ROOT = SERVICE_ROOT.parent / "docs" / "chatbot"
+KNOWLEDGE_ROOT = SERVICE_ROOT / "chatbot"
 sys.path.insert(0, str(SERVICE_ROOT))
 
 from app.backend_client import BackendClient, BackendError, assert_read_only  # noqa: E402
