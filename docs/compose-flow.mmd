@@ -1,0 +1,26 @@
+flowchart TD
+    CMD["docker compose up -d --build"]
+    CMD --> S1["① 解析配置<br/>.env 插值 + 强校验"]
+    S1 --> S2["② 构建镜像<br/>4 个 Dockerfile"]
+    S2 --> S3["③ 创建网络与卷<br/>内部网络 + 2 命名卷"]
+    S3 --> S4["④ 启动 mysql<br/>healthcheck 通过"]
+    S4 --> S5["⑤ 启动 backend<br/>等 mysql healthy"]
+
+    S5 --> C1["chat-service<br/>BACKEND_URL 查库"]
+    S5 --> C2["shop-web<br/>Nginx 反代"]
+    S5 --> C3["admin-web<br/>Nginx 反代"]
+
+    C2 --> GW["公网请求 → 宿主机 Nginx<br/>18081 / 18082"]
+    GW --> R1["/api/<br/>反代 backend:8080"]
+    GW --> R2["/chat-api/<br/>反代 chat:8000"]
+    GW --> R3["静态资源<br/>本地命中 / SPA"]
+
+    R1 --> DB[("mysql :3306<br/>仅内部网络")]
+    R2 --> DB
+
+    classDef deploy fill:#E6F1FB,stroke:#378ADD,stroke-width:1px,color:#0C447C
+    classDef runtime fill:#E1F5EE,stroke:#1D9E75,stroke-width:1px,color:#085041
+    classDef data fill:#F1EFE8,stroke:#888780,stroke-width:1px,color:#2C2C2A
+    class CMD,S1,S2,S3,S4,S5,C1,C2,C3 deploy
+    class GW,R1,R2,R3 runtime
+    class DB data
