@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.simpleshop.common.PageResult;
 import com.simpleshop.entity.AccessLog;
 import com.simpleshop.mapper.AccessLogMapper;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -23,6 +24,7 @@ public class AccessLogService {
         this.accessLogMapper = accessLogMapper;
     }
 
+    @Async("accessLogExecutor")
     public void record(String source, String pagePath, String pageTitle, Long userId, Long adminId,
                        String ip, String userAgent, String referer) {
         AccessLog log = new AccessLog();
@@ -39,6 +41,7 @@ public class AccessLogService {
         accessLogMapper.insert(log);
     }
 
+    @Async("accessLogExecutor")
     public void recordApi(String source, String method, String path, String params, String responseBody,
                           Integer httpStatus, Long durationMs, Long userId, Long adminId,
                           String ip, String userAgent) {

@@ -9,13 +9,39 @@ import com.simpleshop.service.PermissionService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
 import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthInterceptor.class);
+
+    /**
+     * 管理端接口前缀 → 权限码。
+     * 采用默认拒绝策略：未登记的前缀一律返回 403，新增模块必须在此显式登记，避免漏配导致越权。
+     */
+    private static final Map<String, String> PERMISSION_RULES = new LinkedHashMap<>();
+
+    static {
+        PERMISSION_RULES.put("/api/admin/inventory-logs", "inventory");
+        PERMISSION_RULES.put("/api/admin/inventories", "inventory");
+        PERMISSION_RULES.put("/api/admin/products", "product");
+        PERMISSION_RULES.put("/api/admin/categories", "category");
+        PERMISSION_RULES.put("/api/admin/orders", "order");
+        PERMISSION_RULES.put("/api/admin/users", "user");
+        PERMISSION_RULES.put("/api/admin/settings", "setting");
+        PERMISSION_RULES.put("/api/admin/access-logs", "log");
+        PERMISSION_RULES.put("/api/admin/admins", "admin");
+        PERMISSION_RULES.put("/api/admin/roles", "role");
+        PERMISSION_RULES.put("/api/admin/menus", "role");
+    }
 
     private final JwtUtil jwtUtil;
 
@@ -92,7 +118,11 @@ public class AuthInterceptor implements HandlerInterceptor {
                 return true;
             }
             String permission = requiredPermission(uri);
-            if (permission != null && !permissionService.isSuperAdmin(id)
+            if (permission == null) {
+                log.warn("管理端接口未登记权限码，已按默认拒绝处理 uri={}", uri);
+                return reject(response, 403, "无权限访问该功能");
+            }
+            if (!permissionService.isSuperAdmin(id)
                     && !permissionService.permissions(id).contains(permission)) {
                 return reject(response, 403, "无权限访问该功能");
             }
@@ -117,13 +147,15 @@ public class AuthInterceptor implements HandlerInterceptor {
         UserContext.clear();
     }
 
-    private boolean isPublic(String uri, String method) {        if (uri.startsWith("/uploads/")) {
+    private boolean isPublic(String uri, String method) {
+        if (uri.startsWith("/uploads/")) {
             return true;
         }
         if (uri.startsWith("/api/auth/")) {
             return true;
         }
-        if ("/api/admin/auth/login".equals(uri)) {
+        // 管理端认证接口（登录、刷新令牌）无需鉴权
+        if (uri.startsWith("/api/admin/auth/")) {
             return true;
         }
         if ("GET".equals(method) && uri.startsWith("/api/products")) {
@@ -139,35 +171,10 @@ public class AuthInterceptor implements HandlerInterceptor {
     }
 
     private String requiredPermission(String uri) {
-        if (uri.startsWith("/api/admin/inventory-logs")) {
-            return "inventory";
-        }
-        if (uri.startsWith("/api/admin/inventories")) {
-            return "inventory";
-        }
-        if (uri.startsWith("/api/admin/products")) {
-            return "product";
-        }
-        if (uri.startsWith("/api/admin/categories")) {
-            return "category";
-        }
-        if (uri.startsWith("/api/admin/orders")) {
-            return "order";
-        }
-        if (uri.startsWith("/api/admin/users")) {
-            return "user";
-        }
-        if (uri.startsWith("/api/admin/settings")) {
-            return "setting";
-        }
-        if (uri.startsWith("/api/admin/access-logs")) {
-            return "log";
-        }
-        if (uri.startsWith("/api/admin/admins")) {
-            return "admin";
-        }
-        if (uri.startsWith("/api/admin/roles") || uri.startsWith("/api/admin/menus")) {
-            return "role";
+        for (Map.Entry<String, String> rule : PERMISSION_RULES.entrySet()) {
+            if (uri.startsWith(rule.getKey())) {
+                return rule.getValue();
+            }
         }
         return null;
     }

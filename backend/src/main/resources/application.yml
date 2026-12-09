@@ -37,6 +37,17 @@ jwt:
   user-ttl-days: 30
   admin-ttl-hours: 2
 
+# 接口文档：生产环境可通过 API_DOCS_ENABLED=false 关闭
+springdoc:
+  api-docs:
+    enabled: ${API_DOCS_ENABLED:true}
+    path: /v3/api-docs
+  swagger-ui:
+    enabled: ${API_DOCS_ENABLED:true}
+    path: /swagger-ui.html
+    operations-sorter: method
+    tags-sorter: alpha
+
 upload:
   dir: ${UPLOAD_DIR:./uploads}
 

@@ -286,10 +286,11 @@ CI 见 [.github/workflows/ci.yml](.github/workflows/ci.yml)：后端跑单元测
 - **库存唯一来源**：`inventories` 按 `sku_id` 记录可售库存，商品库存展示由实时汇总得出，不冗余存储。
 - **库存流水幂等**：`inventory_logs` 以 `(biz_type, biz_no, sku_id, type)` 唯一键保证取消/返还不会重复记账。
 - **分类三级树**：商品只能绑定末级分类；`show_in_nav` 控制是否在前台导航展示。
-- **权限模型**：角色 → 菜单（`menus`）→ 接口权限码；超级管理员绕过校验。
+- **权限模型**：角色 → 菜单（`menus`）→ 接口权限码；超级管理员绕过校验。权限码按接口前缀登记在 `AuthInterceptor`，未登记的接口前缀默认拒绝（403），新增模块必须显式登记。
 
 ## 文档
 
+- 接口文档（springdoc）：本地启动后端后访问 http://localhost:8080/swagger-ui.html ，JSON 为 `/v3/api-docs`；生产可设 `API_DOCS_ENABLED=false` 关闭
 - [项目阶段性介绍](docs/项目阶段性介绍.md)
 - [智能客服引擎说明](chat-service/README.md)
 - [客服知识库说明](chat-service/chatbot/README.md)
