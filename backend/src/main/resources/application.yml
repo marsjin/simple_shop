@@ -34,8 +34,12 @@ mybatis-plus:
 jwt:
   # 不提供默认密钥：由 application-local.yml（已 gitignore）或 JWT_SECRET 环境变量提供，长度至少 32 位
   secret: ${JWT_SECRET}
-  user-ttl-days: 30
-  admin-ttl-hours: 2
+  # 访问令牌有效期（分钟）：短期有效，过期后由前端用 refresh token 静默续期
+  user-access-minutes: 120
+  # 刷新令牌有效期（天）
+  user-refresh-days: 30
+  admin-access-minutes: 120
+  admin-refresh-days: 7
 
 # 接口文档：生产环境可通过 API_DOCS_ENABLED=false 关闭
 springdoc:

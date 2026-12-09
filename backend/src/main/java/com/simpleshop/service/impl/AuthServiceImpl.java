@@ -9,6 +9,7 @@ import com.simpleshop.mapper.AdminMapper;
 import com.simpleshop.mapper.UserMapper;
 import com.simpleshop.service.AuthService;
 import com.simpleshop.service.PermissionService;
+import io.jsonwebtoken.Claims;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -82,8 +83,10 @@ public class AuthServiceImpl implements AuthService {
             userMapper.updateById(user);
         }
         log.info("用户登录成功 userId={} phone={}", user.getId(), maskPhone(phone));
+        int version = JwtUtil.normalizeVersion(user.getTokenVersion());
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("token", jwtUtil.createUserToken(user.getId()));
+        data.put("token", jwtUtil.createUserToken(user.getId(), version));
+        data.put("refreshToken", jwtUtil.createUserRefreshToken(user.getId(), version));
         data.put("user", userInfo(user));
         return data;
     }
@@ -113,13 +116,73 @@ public class AuthServiceImpl implements AuthService {
         adminInfo.put("status", admin.getStatus());
 
         log.info("管理员登录成功 adminId={} username={}", admin.getId(), admin.getUsername());
+        int version = JwtUtil.normalizeVersion(admin.getTokenVersion());
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("token", jwtUtil.createAdminToken(admin.getId()));
+        data.put("token", jwtUtil.createAdminToken(admin.getId(), version));
+        data.put("refreshToken", jwtUtil.createAdminRefreshToken(admin.getId(), version));
         data.put("admin", adminInfo);
         data.put("permissions", permissionService.permissions(admin.getId()));
         data.put("menus", permissionService.menuTree(admin.getId()));
         data.put("superAdmin", permissionService.isSuperAdmin(admin.getId()));
         return data;
+    }
+
+    @Override
+    public Map<String, Object> refreshUser(String refreshToken) {
+        Claims claims = parseRefreshToken(refreshToken, "USER");
+        Long userId = Long.valueOf(claims.getSubject());
+        int version = jwtUtil.version(claims);
+        User user = userMapper.selectById(userId);
+        if (user == null
+                || (user.getStatus() != null && user.getStatus() == 0)
+                || (user.getDeleted() != null && user.getDeleted() == 1)) {
+            throw new BizException(401, "账号不可用，请重新登录");
+        }
+        if (JwtUtil.normalizeVersion(user.getTokenVersion()) != version) {
+            throw new BizException(401, "登录已失效，请重新登录");
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("token", jwtUtil.createUserToken(userId, version));
+        return data;
+    }
+
+    @Override
+    public Map<String, Object> refreshAdmin(String refreshToken) {
+        Claims claims = parseRefreshToken(refreshToken, "ADMIN");
+        Long adminId = Long.valueOf(claims.getSubject());
+        int version = jwtUtil.version(claims);
+        Admin admin = adminMapper.selectById(adminId);
+        if (admin == null || (admin.getStatus() != null && admin.getStatus() == 0)) {
+            throw new BizException(401, "账号已被禁用");
+        }
+        if (JwtUtil.normalizeVersion(admin.getTokenVersion()) != version) {
+            throw new BizException(401, "登录已失效，请重新登录");
+        }
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("token", jwtUtil.createAdminToken(adminId, version));
+        return data;
+    }
+
+    /**
+     * 解析并校验刷新令牌：必须有效、type=REFRESH、角色匹配。
+     */
+    private Claims parseRefreshToken(String refreshToken, String expectedRole) {
+        if (!StringUtils.hasText(refreshToken)) {
+            throw new BizException(401, "缺少刷新令牌");
+        }
+        Claims claims;
+        try {
+            claims = jwtUtil.parse(refreshToken.trim());
+        } catch (Exception e) {
+            throw new BizException(401, "刷新令牌已过期，请重新登录");
+        }
+        if (!jwtUtil.isRefresh(claims)) {
+            throw new BizException(401, "刷新令牌无效");
+        }
+        if (!expectedRole.equals(claims.get("role", String.class))) {
+            throw new BizException(401, "刷新令牌无效");
+        }
+        return claims;
     }
 
     @Override

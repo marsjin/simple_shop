@@ -3,6 +3,7 @@ package com.simpleshop.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.simpleshop.common.BizException;
+import com.simpleshop.common.JwtUtil;
 import com.simpleshop.common.PageResult;
 import com.simpleshop.entity.Admin;
 import com.simpleshop.entity.AdminRole;
@@ -113,6 +114,8 @@ public class AdminAccountServiceImpl implements AdminAccountService {
             throw new BizException("请填写管理员信息");
         }
         boolean superAdmin = isSuperAdmin(id);
+        // 改密或禁用后需要立即让已签发的旧令牌失效
+        boolean invalidateTokens = false;
         if (form.getName() != null) {
             admin.setName(form.getName().trim());
         }
@@ -125,12 +128,19 @@ public class AdminAccountServiceImpl implements AdminAccountService {
                 throw new BizException("不能禁用当前登录账号");
             }
             admin.setStatus(status);
+            if (status == 0) {
+                invalidateTokens = true;
+            }
         }
         if (StringUtils.hasText(form.getPassword())) {
             if (form.getPassword().trim().length() < 6) {
                 throw new BizException("密码至少 6 位");
             }
             admin.setPassword(passwordEncoder.encode(form.getPassword().trim()));
+            invalidateTokens = true;
+        }
+        if (invalidateTokens) {
+            admin.setTokenVersion(JwtUtil.normalizeVersion(admin.getTokenVersion()) + 1);
         }
         admin.setUpdatedAt(LocalDateTime.now());
         adminMapper.updateById(admin);

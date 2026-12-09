@@ -21,13 +21,14 @@ export const useAuthStore = defineStore('auth', () => {
   const menus = ref(readJson('admin_menus', []))
   const superAdmin = ref(localStorage.getItem('admin_super') === '1')
 
-  function setAuth(newToken, newAdmin, newPermissions, newMenus, isSuperAdmin) {
+  function setAuth(newToken, newAdmin, newPermissions, newMenus, isSuperAdmin, newRefreshToken) {
     token.value = newToken || ''
     admin.value = newAdmin || null
     permissions.value = Array.isArray(newPermissions) ? newPermissions : []
     menus.value = Array.isArray(newMenus) ? newMenus : []
     superAdmin.value = Boolean(isSuperAdmin)
     localStorage.setItem('admin_token', token.value)
+    localStorage.setItem('admin_refresh_token', newRefreshToken || '')
     localStorage.setItem('admin_info', JSON.stringify(admin.value))
     localStorage.setItem('admin_permissions', JSON.stringify(permissions.value))
     localStorage.setItem('admin_menus', JSON.stringify(menus.value))
@@ -50,6 +51,7 @@ export const useAuthStore = defineStore('auth', () => {
     menus.value = []
     superAdmin.value = false
     localStorage.removeItem('admin_token')
+    localStorage.removeItem('admin_refresh_token')
     localStorage.removeItem('admin_info')
     localStorage.removeItem('admin_permissions')
     localStorage.removeItem('admin_menus')

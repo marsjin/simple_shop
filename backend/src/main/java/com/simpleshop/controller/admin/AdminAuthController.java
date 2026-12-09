@@ -29,4 +29,13 @@ public class AdminAuthController {
         }
         return Result.ok(authService.adminLogin(request.getUsername(), request.getPassword()));
     }
+
+    @RateLimit(name = "admin-refresh-ip", permits = 30, windowSeconds = 60)
+    @PostMapping("/refresh")
+    public Result<Map<String, Object>> refresh(@RequestBody AuthService.RefreshRequest request) {
+        if (request == null) {
+            throw new BizException("缺少刷新令牌");
+        }
+        return Result.ok(authService.refreshAdmin(request.getRefreshToken()));
+    }
 }

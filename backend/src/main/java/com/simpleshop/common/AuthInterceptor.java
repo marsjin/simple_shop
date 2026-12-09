@@ -94,6 +94,12 @@ public class AuthInterceptor implements HandlerInterceptor {
         String role = claims.get("role", String.class);
         UserContext.set(id, role);
 
+        // 刷新令牌只能用于换取新的访问令牌，禁止直接访问业务接口
+        if (jwtUtil.isRefresh(claims)) {
+            return reject(response, 401, "登录凭证无效");
+        }
+        int tokenVersion = jwtUtil.version(claims);
+
         // 顾客账号每次请求实时校验状态：禁用后立即失效已签发的 JWT。
         // 放在角色分支之前，订单、地址、上传等所有用户接口统一生效。
         if ("USER".equals(role)) {
@@ -104,6 +110,9 @@ public class AuthInterceptor implements HandlerInterceptor {
             if (disabled) {
                 return reject(response, 401, "账号不可用，请重新登录");
             }
+            if (JwtUtil.normalizeVersion(user.getTokenVersion()) != tokenVersion) {
+                return reject(response, 401, "登录已失效，请重新登录");
+            }
         }
 
         if (uri.startsWith("/api/admin/")) {
@@ -113,6 +122,9 @@ public class AuthInterceptor implements HandlerInterceptor {
             Admin admin = adminMapper.selectById(id);
             if (admin == null || (admin.getStatus() != null && admin.getStatus() == 0)) {
                 return reject(response, 403, "账号已被禁用");
+            }
+            if (JwtUtil.normalizeVersion(admin.getTokenVersion()) != tokenVersion) {
+                return reject(response, 401, "登录已失效，请重新登录");
             }
             if (uri.startsWith("/api/admin/me")) {
                 return true;

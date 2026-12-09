@@ -47,4 +47,13 @@ public class AuthController {
     public Result<Map<String, Object>> profile() {
         return Result.ok(authService.profile(UserContext.userId()));
     }
+
+    @RateLimit(name = "refresh-ip", permits = 30, windowSeconds = 60)
+    @PostMapping("/auth/refresh")
+    public Result<Map<String, Object>> refresh(@RequestBody AuthService.RefreshRequest request) {
+        if (request == null) {
+            throw new BizException("缺少刷新令牌");
+        }
+        return Result.ok(authService.refreshUser(request.getRefreshToken()));
+    }
 }

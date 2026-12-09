@@ -20,6 +20,9 @@ public class User {
 
     private Integer status;
 
+    /** 令牌版本：改密/强制下线时 +1，使已签发的旧令牌失效 */
+    private Integer tokenVersion;
+
     private LocalDateTime lastLoginAt;
 
     private LocalDateTime createdAt;
