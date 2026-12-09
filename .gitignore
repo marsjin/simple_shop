@@ -1,6 +1,5 @@
 # ===== Java / Maven =====
 target/
-backend/target/
 *.class
 *.jar
 *.war
@@ -10,8 +9,6 @@ replay_pid*
 # ===== Node / 前端 =====
 node_modules/
 dist/
-shop-web/dist/
-admin-web/dist/
 coverage/
 *.log
 npm-debug.log*
@@ -22,6 +19,7 @@ yarn-error.log*
 .env
 .env.*
 !.env.example
+!.env.production
 *.local
 application-local.yml
 
@@ -46,7 +44,11 @@ backend/uploads/*
 *.jks
 
 # ===== 参赛备料（仅本地留存，不入库） =====
-contest-materials/01-session-ids.md
-# 截图也不入库
-contest-materials/02-trae-screenshots/
-nginx
+contest-materials/
+/nginx/*.conf
+logs/
+*.hprof
+docker-compose.override.yml
+.npmrc
+*.pid
+*.tsbuildinfo
