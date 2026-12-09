@@ -3,6 +3,7 @@ package com.simpleshop.controller;
 import com.simpleshop.common.BizException;
 import com.simpleshop.common.Result;
 import com.simpleshop.common.UserContext;
+import com.simpleshop.common.ratelimit.RateLimit;
 import com.simpleshop.service.AuthService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,6 +24,8 @@ public class AuthController {
         this.authService = authService;
     }
 
+    @RateLimit(name = "sms-ip", permits = 5, windowSeconds = 60)
+    @RateLimit(name = "sms-phone", permits = 10, windowSeconds = 60, identity = "#request.phone")
     @PostMapping("/auth/code")
     public Result<Map<String, Object>> sendCode(@RequestBody AuthService.CodeRequest request) {
         String code = authService.sendCode(request == null ? null : request.getPhone());
@@ -31,6 +34,7 @@ public class AuthController {
         return Result.ok(data);
     }
 
+    @RateLimit(name = "login-ip", permits = 10, windowSeconds = 60)
     @PostMapping("/auth/login")
     public Result<Map<String, Object>> login(@RequestBody AuthService.LoginRequest request) {
         if (request == null) {

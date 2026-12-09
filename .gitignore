@@ -26,6 +26,7 @@ application-local.yml
 # ===== 运行时上传文件（保留 demo 样例图入库，其余运行时上传不入库） =====
 backend/uploads/*
 !backend/uploads/demo/
+sql/migrations/*.sql
 
 # ===== IDE / 系统 / 工具生成物 =====
 .idea/

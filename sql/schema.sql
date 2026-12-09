@@ -352,6 +352,19 @@ CREATE TABLE `access_logs` (
                                KEY `idx_created` (`created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='访问日志（页面 + 接口）';
 
+-- ------------------------------------------------------------
+-- 定时任务分布式锁（ShedLock）
+-- 多实例部署时保证同一时刻只有一个实例执行同一任务
+-- ------------------------------------------------------------
+DROP TABLE IF EXISTS `shedlock`;
+CREATE TABLE `shedlock` (
+  `name`       VARCHAR(64)  NOT NULL COMMENT '任务名',
+  `lock_until` TIMESTAMP(3) NOT NULL COMMENT '锁释放时间',
+  `locked_at`  TIMESTAMP(3) NOT NULL COMMENT '加锁时间',
+  `locked_by`  VARCHAR(255) NOT NULL COMMENT '持有锁的实例',
+  PRIMARY KEY (`name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='定时任务分布式锁';
+
 -- ============================================================
 -- 初始化数据
 -- 管理员账号由后端启动时创建（admin / admin123，BCrypt 加密），

@@ -1,8 +1,12 @@
 package com.simpleshop.common;
 
+import com.simpleshop.common.ratelimit.RateLimitException;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -19,6 +23,14 @@ public class GlobalExceptionHandler {
     public Result<Void> handleBiz(BizException e) {
         log.warn("业务异常 code={} msg={}", e.getCode(), e.getMessage());
         return Result.fail(e.getCode(), e.getMessage());
+    }
+
+    @ExceptionHandler(RateLimitException.class)
+    public ResponseEntity<Result<Void>> handleRateLimit(RateLimitException e) {
+        log.warn("请求触发限流 msg={} retryAfter={}s", e.getMessage(), e.getRetryAfterSeconds());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, String.valueOf(e.getRetryAfterSeconds()))
+                .body(Result.fail(429, e.getMessage()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

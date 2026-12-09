@@ -2,6 +2,7 @@ package com.simpleshop.controller.admin;
 
 import com.simpleshop.common.BizException;
 import com.simpleshop.common.Result;
+import com.simpleshop.common.ratelimit.RateLimit;
 import com.simpleshop.service.AuthService;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -20,6 +21,7 @@ public class AdminAuthController {
         this.authService = authService;
     }
 
+    @RateLimit(name = "admin-login-ip", permits = 5, windowSeconds = 60)
     @PostMapping("/login")
     public Result<Map<String, Object>> login(@RequestBody AuthService.AdminLoginRequest request) {
         if (request == null) {

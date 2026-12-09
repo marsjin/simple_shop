@@ -4,6 +4,8 @@ import com.simpleshop.common.BizException;
 import com.simpleshop.common.PageResult;
 import com.simpleshop.common.Result;
 import com.simpleshop.common.UserContext;
+import com.simpleshop.common.ratelimit.RateLimit;
+import com.simpleshop.common.ratelimit.RateLimitScope;
 import com.simpleshop.service.OrderService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,6 +29,7 @@ public class OrderController {
         this.orderService = orderService;
     }
 
+    @RateLimit(name = "order-create", permits = 20, windowSeconds = 60, scope = RateLimitScope.USER)
     @PostMapping
     public Result<Map<String, Object>> create(@RequestBody OrderService.CreateRequest request) {
         String orderNo = orderService.create(UserContext.userId(), request);

@@ -106,6 +106,8 @@ mysql -uroot -p < sql/schema.sql       # 建库建表 + 最小示例数据
 mysql -uroot -p < sql/create_user.sql  # 创建最小权限业务账号（先修改脚本里的密码占位符）
 ```
 
+升级已有数据库（全新安装无需执行）：`sql/schema.sql` 已包含全部表结构，按需从中单独执行缺失表的建表语句即可，例如定时任务分布式锁表 `shedlock`。
+
 可选：导入演示数据（会清空业务表，请勿用于有真实数据的库）。
 演示数据引用的商品图片已随仓库提供（`backend/uploads/demo/`），导入后即可正常显示。
 
@@ -268,7 +270,7 @@ docker compose exec -T mysql sh -c 'mysql -u"$MYSQL_USER" -p"$MYSQL_PASSWORD" "$
 2. 登录名填 `shop`，密码设为 `admin123`，显示名填 `店长`
 3. **角色** 多选勾选「店长」，保存
 
-> 现有数据库若为升级前部署（缺少 SHOP_MANAGER 角色），请先执行迁移脚本 `sql/migrations/V202611260001__add_shop_manager_role.sql` 补齐角色，再创建账号。全新安装则无需迁移。
+> 现有数据库若为升级前部署（缺少 SHOP_MANAGER 角色），请先从 `sql/schema.sql` 的 `roles` 与 `role_menus` 初始化语句中单独执行店长角色及其菜单授权，再创建账号。全新安装则无需此步骤。
 
 ## 测试与构建
 
@@ -287,6 +289,9 @@ CI 见 [.github/workflows/ci.yml](.github/workflows/ci.yml)：后端跑单元测
 - **库存流水幂等**：`inventory_logs` 以 `(biz_type, biz_no, sku_id, type)` 唯一键保证取消/返还不会重复记账。
 - **分类三级树**：商品只能绑定末级分类；`show_in_nav` 控制是否在前台导航展示。
 - **权限模型**：角色 → 菜单（`menus`）→ 接口权限码；超级管理员绕过校验。权限码按接口前缀登记在 `AuthInterceptor`，未登记的接口前缀默认拒绝（403），新增模块必须显式登记。
+- **接口限流**：验证码（IP 3 次/分 + 手机号 10 次/时）、用户登录（IP 10 次/分）、后台登录（IP 5 次/分）、下单（用户 20 次/分）；超限返回 HTTP 429 与 `Retry-After`。计数当前为单机内存实现，多实例可替换 `RateLimitStore` 的 Redis 实现。
+- **定时任务**：订单超时取消与自动确认收货使用 ShedLock 数据库行锁，多实例部署时同一任务只会被一个实例执行。
+- **订单号**：`yyyyMMddHHmmss + 6 位随机数`；唯一键冲突时换号重试 3 次，事务外重试避免回滚后的脏状态。
 
 ## 文档
 

@@ -26,6 +26,8 @@ import com.simpleshop.mapper.UserAddressMapper;
 import com.simpleshop.service.InventoryService;
 import com.simpleshop.service.OrderService;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +51,11 @@ import java.util.stream.Collectors;
 public class OrderServiceImpl implements OrderService {
 
     private static final DateTimeFormatter ORDER_NO_FORMAT = DateTimeFormatter.ofPattern("yyyyMMddHHmmss");
+
+    /**
+     * 订单号冲突时的最大尝试次数（含首次）。
+     */
+    private static final int ORDER_NO_RETRY_TIMES = 3;
 
     private static final int SETTING_ID = 1;
 
@@ -94,7 +101,6 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public String create(Long userId, CreateRequest request) {
         if (request == null) {
             throw new BizException("请填写订单信息");
@@ -122,10 +128,38 @@ public class OrderServiceImpl implements OrderService {
                 .setScale(2, RoundingMode.HALF_UP);
         BigDecimal freightAmount = calcFreight(setting, goodsAmount);
         BigDecimal payAmount = goodsAmount.add(freightAmount).setScale(2, RoundingMode.HALF_UP);
-
         LocalDateTime now = LocalDateTime.now();
+
+        // 订单号由「秒级时间戳 + 6 位随机数」组成，同秒内理论上可能碰撞。
+        // 唯一键冲突会让事务整体回滚，无法在事务内换号，因此在事务外重新生成订单号后重试。
+        for (int attempt = 1; attempt <= ORDER_NO_RETRY_TIMES; attempt++) {
+            String orderNo = generateOrderNo();
+            try {
+                transactionTemplate.executeWithoutResult(status -> persistOrder(
+                        userId, request, items, address, payTimeoutMinutes,
+                        goodsAmount, freightAmount, payAmount, now, orderNo));
+                log.info("订单 {} 创建成功 user={} amount={} items={}",
+                        orderNo, userId, payAmount, items.size());
+                return orderNo;
+            } catch (DuplicateKeyException e) {
+                if (!isOrderNoConflict(e)) {
+                    throw e;
+                }
+                log.warn("订单号冲突，第 {} 次重试 orderNo={}", attempt, orderNo);
+            }
+        }
+        throw new BizException("下单人数过多，请稍后重试");
+    }
+
+    /**
+     * 事务内写入订单主表、扣减库存、写入订单明细并清理购物车。
+     */
+    private void persistOrder(Long userId, CreateRequest request, List<ResolvedItem> items,
+                              UserAddress address, int payTimeoutMinutes, BigDecimal goodsAmount,
+                              BigDecimal freightAmount, BigDecimal payAmount, LocalDateTime now,
+                              String orderNo) {
         Order order = new Order();
-        order.setOrderNo(generateOrderNo());
+        order.setOrderNo(orderNo);
         order.setUserId(userId);
         order.setStatus(0);
         order.setGoodsAmount(goodsAmount);
@@ -172,10 +206,15 @@ public class OrderServiceImpl implements OrderService {
                     .eq(CartItem::getUserId, userId)
                     .in(CartItem::getId, request.getCartItemIds()));
         }
+    }
 
-        log.info("订单 {} 创建成功 user={} amount={} items={}",
-                order.getOrderNo(), userId, payAmount, items.size());
-        return order.getOrderNo();
+    /**
+     * 仅当唯一键冲突来自订单号时才重试；库存流水等其他唯一键冲突直接抛出。
+     */
+    private static boolean isOrderNoConflict(DuplicateKeyException e) {
+        Throwable cause = e.getMostSpecificCause();
+        return cause != null && cause.getMessage() != null
+                && cause.getMessage().contains("uk_order_no");
     }
 
     @Override
@@ -490,6 +529,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Scheduled(cron = "0 * * * * ?")
+    @SchedulerLock(name = "autoCancelExpiredOrders", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     public void autoCancelExpiredOrders() {
         LocalDateTime now = LocalDateTime.now();
         List<Order> expired = orderMapper.selectList(new LambdaQueryWrapper<Order>()
@@ -509,6 +549,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     @Scheduled(cron = "0 * * * * ?")
+    @SchedulerLock(name = "autoCompleteShippedOrders", lockAtMostFor = "PT5M", lockAtLeastFor = "PT30S")
     public void autoCompleteShippedOrders() {
         ShopSetting setting = settingMapper.selectById(SETTING_ID);
         int days = setting != null && setting.getAutoCompleteDays() != null && setting.getAutoCompleteDays() > 0
@@ -629,7 +670,11 @@ public class OrderServiceImpl implements OrderService {
         };
     }
 
-    private String generateOrderNo() {
+    /**
+     * 生成订单号：秒级时间戳 + 6 位随机数。同秒碰撞由调用方捕获唯一键冲突后换号重试。
+     * 包级可见，便于单元测试注入固定值验证重试分支。
+     */
+    String generateOrderNo() {
         String prefix = LocalDateTime.now().format(ORDER_NO_FORMAT);
         int random = ThreadLocalRandom.current().nextInt(1_000_000);
         return prefix + String.format("%06d", random);
